@@ -169,6 +169,9 @@ namespace ShadersShowreel
 
             CoreUtils.SetKeyword(material, ShaderKeywordStrings._EMISSION, shouldEmissionBeEnabled);
 
+            if (material.HasProperty("_BumpMap"))
+                CoreUtils.SetKeyword(material, ShaderKeywordStrings._NORMALMAP, material.GetTexture("_BumpMap"));
+
             shadingModelFunc?.Invoke(material);
         }
 
