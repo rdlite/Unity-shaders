@@ -35,6 +35,10 @@ namespace ShadersShowreel
 
             public MaterialProperty occlusionMap;
 
+            public MaterialProperty highlights;
+
+            public MaterialProperty reflections;
+
             public LitProperties(MaterialProperty[] properties)
             {
                 metallicMap = BaseShaderEditor.FindProperty("_MetallicMap", properties);
@@ -43,6 +47,8 @@ namespace ShadersShowreel
                 bumpScaleProp = BaseShaderEditor.FindProperty("_BumpScale", properties, propertyIsMandatory: false);
                 occlusionStrength = BaseShaderEditor.FindProperty("_OcclusionStrength", properties, propertyIsMandatory: false);
                 occlusionMap = BaseShaderEditor.FindProperty("_OcclusionMap", properties, propertyIsMandatory: false);
+                highlights = BaseShaderEditor.FindProperty("_SpecularHighlights", properties, propertyIsMandatory: false);
+                reflections = BaseShaderEditor.FindProperty("_EnvironmentReflections", properties, propertyIsMandatory: false);
             }
         }
 
@@ -77,9 +83,16 @@ namespace ShadersShowreel
         public static void SetMaterialKeywords(Material material)
         {
             if (material.HasProperty("_OcclusionMap"))
-            {
-                CoreUtils.SetKeyword(material, "_OCCLUSIONMAP", material.GetTexture("_OcclusionMap"));
-            }
+                CoreUtils.SetKeyword(material, "_OCCLUSIONMAP", 
+                    material.GetTexture("_OcclusionMap"));
+
+            if (material.HasProperty("_SpecularHighlights"))
+                CoreUtils.SetKeyword(material, "_SPECULARHIGHLIGHTS_OFF",
+                    material.GetFloat("_SpecularHighlights") == 0.0f);
+
+            if (material.HasProperty("_EnvironmentReflections"))
+                CoreUtils.SetKeyword(material, "_ENVIRONMENTREFLECTIONS_OFF",
+                    material.GetFloat("_EnvironmentReflections") == 0.0f);
         }
     }
 }

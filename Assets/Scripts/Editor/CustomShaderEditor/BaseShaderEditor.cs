@@ -16,6 +16,7 @@ namespace ShadersShowreel
         protected MaterialProperty BaseColorProp { get; set; }
         protected MaterialProperty EmissionMapProp { get; set; }
         protected MaterialProperty EmissionColorProp { get; set; }
+        protected MaterialProperty ReceiveShadowsProp { get; set; }
 
         // Other props
 
@@ -68,6 +69,7 @@ namespace ShadersShowreel
             BaseColorProp = FindProperty("_BaseColor", properties, false);
             EmissionMapProp = FindProperty("_EmissionMap", properties, false);
             EmissionColorProp = FindProperty("_EmissionColor", properties, false);
+            ReceiveShadowsProp = FindProperty("_ReceiveShadows", properties, false);
         }
 
         public new static MaterialProperty FindProperty(string propertyName, MaterialProperty[] properties)
@@ -94,6 +96,7 @@ namespace ShadersShowreel
 
         public virtual void DrawSurfaceOptions(Material material)
         {
+            DrawFloatToggleProperty(Styles.receiveShadowText, ReceiveShadowsProp);
         }
 
         public virtual void DrawSurfaceInputs(Material material)
@@ -103,6 +106,13 @@ namespace ShadersShowreel
 
         public virtual void DrawAdvancedOptions(Material material)
         {
+            //bool autoQueueControl = GetAutomaticQueueControlSetting(material);
+            //if (autoQueueControl)
+            //    DrawQueueOffsetField();
+            //materialEditor.EnableInstancingField();
+            //DrawMotionVectorOptions(material);
+
+            //DrawXRMotionVectorsPassOption(material);
         }
 
         private void DrawEmissionTextureProperty()
@@ -142,6 +152,23 @@ namespace ShadersShowreel
             }
         }
 
+        internal static void DrawFloatToggleProperty(GUIContent styles, MaterialProperty prop, int indentLevel = 0, bool isDisabled = false)
+        {
+            if (prop == null)
+                return;
+
+            EditorGUI.BeginDisabledGroup(isDisabled);
+            EditorGUI.indentLevel += indentLevel;
+            EditorGUI.BeginChangeCheck();
+            MaterialEditor.BeginProperty(prop);
+            bool newValue = EditorGUILayout.Toggle(styles, prop.floatValue == 1);
+            if (EditorGUI.EndChangeCheck())
+                prop.floatValue = newValue ? 1.0f : 0.0f;
+            MaterialEditor.EndProperty();
+            EditorGUI.indentLevel -= indentLevel;
+            EditorGUI.EndDisabledGroup();
+        }
+
         protected static void DrawTileOffset(MaterialEditor materialEditor, MaterialProperty textureProp)
         {
             if (textureProp != null)
@@ -162,6 +189,8 @@ namespace ShadersShowreel
 
         public static void SetMaterialKeywords(Material material, Action<Material> shadingModelFunc = null)
         {
+            UpdateMaterialSurfaceOptions(material);
+
             if (material.HasProperty("_EmissionColor"))
                 MaterialEditor.FixupEmissiveFlag(material);
 
@@ -175,6 +204,12 @@ namespace ShadersShowreel
             shadingModelFunc?.Invoke(material);
         }
 
+        internal static void UpdateMaterialSurfaceOptions(Material material)
+        {
+            if (material.HasProperty("_ReceiveShadows"))
+                CoreUtils.SetKeyword(material, ShaderKeywordStrings._RECEIVE_SHADOWS_OFF, material.GetFloat("_ReceiveShadows") == 0.0f);
+        }
+
         // Datas
 
         private class Styles
@@ -186,6 +221,7 @@ namespace ShadersShowreel
             public static readonly GUIContent baseMap = EditorGUIUtility.TrTextContent("Base Map");
             public static readonly GUIContent emissionMap = EditorGUIUtility.TrTextContent("Emission Map");
             public static readonly GUIContent normalMapText = EditorGUIUtility.TrTextContent("Normal Map");
+            public static readonly GUIContent receiveShadowText = EditorGUIUtility.TrTextContent("Receive Shadows");
         }
 
         protected enum Expandable

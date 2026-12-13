@@ -44,7 +44,8 @@ Varyings LitVertex(Attributes IN)
     OUT.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
     
     float sign = IN.tangentOS.w * GetOddNegativeScale();
-    OUT.tangentWS = half4(TransformObjectToWorldDir(IN.tangentOS.xyz), 1.0);
+    //half4 tangentWS = half4(normalInput.tangentWS.xyz, sign);
+    OUT.tangentWS = half4(TransformObjectToWorldDir(IN.tangentOS.xyz), sign);
     
     return OUT;
 }
@@ -219,7 +220,5 @@ void LitFragment(Varyings IN, out half4 outColor : SV_Target0)
     
     outColor = color;
 }
-
-//bakedGI
 
 #endif
