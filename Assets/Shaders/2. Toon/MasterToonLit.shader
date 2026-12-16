@@ -49,7 +49,6 @@ Shader "Custom/MasterToonLit"
 
             #pragma shader_feature_local _SHADING_RAMP _SHADING_CRISP _SHADING_BANDS _SHADING_TEXTURE
             #pragma shader_feature_local _EMISSION
-            #pragma shader_feature_local _SPECULAR_ON
             #pragma shader_feature_local _SPECULAR_BP _SPECULAR_KK
             #pragma shader_feature_local _SPECULAR_ON
             #pragma shader_feature_local _NORMALMAP
@@ -63,7 +62,7 @@ Shader "Custom/MasterToonLit"
                 float4 positionOS : POSITION;
                 float2 uv : TEXCOORD0;
                 float3 normalOS : NORMAL;
-                float3 tangentOS : TANGENT;
+                float4 tangentOS : TANGENT;
             };
 
             struct Varyings
@@ -74,7 +73,7 @@ Shader "Custom/MasterToonLit"
                 float3 tangentWS : TEXCOORD2;
                 float3 bitangentWS : TEXCOORD3;
                 float3 positionWS : TEXCOORD4;
-                float3 positionOS : TEXCOORD5;
+                float4 positionOS : TEXCOORD5;
             };
 
             TEXTURE2D(_BaseMap);
@@ -83,13 +82,10 @@ Shader "Custom/MasterToonLit"
             SAMPLER(sampler_BaseMap);
             SAMPLER(sampler_BumpMap);
             SAMPLER(sampler_EmissionMap);
-            SAMPLER(sampler_SpecularMap);
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
                 float4 _BumpMap_ST;
-                float4 _EmissionMap_ST;
-                float4 _SpecularMap_ST;
                 half4 _TintColor;
                 half4 _ShadowColor;
                 half4 _SpecularColor;
@@ -113,10 +109,10 @@ Shader "Custom/MasterToonLit"
                 Varyings OUT;
                 OUT.positionHCS = TransformObjectToHClip(IN.positionOS.xyz);
                 OUT.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
-                OUT.positionWS = mul(UNITY_MATRIX_M, IN.positionOS);
+                OUT.positionWS = mul(UNITY_MATRIX_M, IN.positionOS).xyz;
                 OUT.positionOS = IN.positionOS;
 
-                VertexNormalInputs normalInput = GetVertexNormalInputs(IN.normalOS.xyzz, IN.tangentOS.xyzz);
+                VertexNormalInputs normalInput = GetVertexNormalInputs(IN.normalOS, IN.tangentOS.xyzz);
                 OUT.normalWS = normalInput.normalWS;
                 OUT.tangentWS = normalInput.tangentWS;
                 OUT.bitangentWS = normalInput.bitangentWS;
@@ -131,7 +127,7 @@ Shader "Custom/MasterToonLit"
 #if defined(_SHADING_RAMP)
                 shadingInterpolator = smoothstep(_RampThreshold - _RampSmoothing, _RampThreshold + _RampSmoothing, shadingInterpolator);
 #endif
-                half3 result = saturate((shadingInterpolator) + _ShadowColor);
+                half3 result = saturate((shadingInterpolator) + _ShadowColor).xxx;
                 return result;
             }
 
@@ -139,7 +135,7 @@ Shader "Custom/MasterToonLit"
             {
                 half rimVal = 1.0 - saturate(dot(normalWS, viewDirWS));
                 rimVal = smoothstep(_RimMin, _RimMax, rimVal) * _RimColor.w;
-                return _RimColor * rimVal;
+                return _RimColor.xyz * rimVal;
             }
             
             float Hash11(float p)
@@ -155,7 +151,6 @@ Shader "Custom/MasterToonLit"
 #if defined(_SPECULAR_BP)
                 float3 halfDir = normalize(mainLightDir + viewDirWS);
                 float NdotH = saturate(dot(normalWS, halfDir));
-                float specularThreshold = 1.0 - _SpecSize;
 
                 float specularIntensity = smoothstep(
                     _SpecSize - _SpecSmoothing, 
@@ -192,14 +187,27 @@ Shader "Custom/MasterToonLit"
                 return 0;
             }
 
+            float3 CalculateNormalmap(float3 normalWS, float3 tangentWS, float3 bitangentWS, float2 uv)
+            {
+                half4 packedNormal = SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, uv);
+                half3 normalTS = UnpackNormalScale(packedNormal, _BumpScale);
+    
+                half3x3 tangentToWorld = half3x3(tangentWS, bitangentWS, normalWS);
+                return normalize(TransformTangentToWorld(normalTS, tangentToWorld));
+            }
+
             half4 ToonLitFragment(Varyings IN) : SV_Target
             {
                 Light mainLight = GetMainLight();
-                float3 cameraForward = -UNITY_MATRIX_IT_MV[2].xyz;
-                float3 mainLightDir = GetMainLight().direction;
-                float3 mainLightCol = GetMainLight().color;
-                float3 normalWS = normalize(IN.normalWS);
+                float3 mainLightDir = mainLight.direction;
+                float3 mainLightCol = mainLight.color;
                 float3 viewDirWS = GetWorldSpaceNormalizeViewDir(IN.positionWS);
+                
+                float3 normalWS = normalize(IN.normalWS);
+                
+#if defined(_NORMALMAP)
+                normalWS = CalculateNormalmap(normalWS, IN.tangentWS, IN.bitangentWS, IN.uv);
+#endif
 
                 half4 albedo = SAMPLE_TEXTURE2D(
                     _BaseMap, 
@@ -231,7 +239,7 @@ Shader "Custom/MasterToonLit"
                 resultColor += specular;
 #endif
 
-                return resultColor.xyzz;
+                return half4(resultColor, 1.0);
             }
             ENDHLSL
         }
