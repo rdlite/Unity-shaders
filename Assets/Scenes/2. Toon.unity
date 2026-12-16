@@ -506,6 +506,30 @@ PrefabInstance:
       propertyPath: m_Name
       value: Model
       objectReference: {fileID: 0}
+    - target: {fileID: 1630794972795428178, guid: b2da1d8e2a0821e43ab615ae6c003a1e, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 8cf8ccaab9484dd4ca63ef63740d9adb, type: 2}
+    - target: {fileID: 1630794972795428178, guid: b2da1d8e2a0821e43ab615ae6c003a1e, type: 3}
+      propertyPath: 'm_Materials.Array.data[1]'
+      value: 
+      objectReference: {fileID: 2100000, guid: ac86b0c4ed5237c42a43960841330175, type: 2}
+    - target: {fileID: 1630794972795428178, guid: b2da1d8e2a0821e43ab615ae6c003a1e, type: 3}
+      propertyPath: 'm_Materials.Array.data[2]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 215149d9633f6cf4887d08b4d5bbad90, type: 2}
+    - target: {fileID: 1630794972795428178, guid: b2da1d8e2a0821e43ab615ae6c003a1e, type: 3}
+      propertyPath: 'm_Materials.Array.data[3]'
+      value: 
+      objectReference: {fileID: 2100000, guid: b47710db80a5495479de9f36c4ace30b, type: 2}
+    - target: {fileID: 1630794972795428178, guid: b2da1d8e2a0821e43ab615ae6c003a1e, type: 3}
+      propertyPath: 'm_Materials.Array.data[4]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 299df4f77a0756c4394ea9e4c1680172, type: 2}
+    - target: {fileID: 1630794972795428178, guid: b2da1d8e2a0821e43ab615ae6c003a1e, type: 3}
+      propertyPath: 'm_Materials.Array.data[5]'
+      value: 
+      objectReference: {fileID: 2100000, guid: c36ab5a89b1a775499de4fec2d410f37, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
