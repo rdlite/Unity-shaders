@@ -13,55 +13,68 @@ namespace ShadersShowreel
         private MaterialProperty _tintColorProp;
         private MaterialProperty _shadowColorProp;
         private MaterialProperty _shadingTypeProp;
-        private MaterialProperty _rampThreshold;
-        private MaterialProperty _rampSmoothing;
-        private MaterialProperty _specularColor;
-        private MaterialProperty _specularSize;
-        private MaterialProperty _specularSmoothing;
+        private MaterialProperty _rampThresholdProp;
+        private MaterialProperty _rampSmoothingProp;
+        private MaterialProperty _specularColorProp;
+        private MaterialProperty _specularSizeProp;
+        private MaterialProperty _specularSmoothingProp;
         private MaterialProperty _bumpMapProp;
         private MaterialProperty _bumpScaleProp;
         private MaterialProperty _emissionMapProp;
-        private MaterialProperty _emissionColor;
-        private MaterialProperty _rimColor;
-        private MaterialProperty _rimMin;
-        private MaterialProperty _rimMax;
+        private MaterialProperty _emissionColorProp;
+        private MaterialProperty _rimColorProp;
+        private MaterialProperty _rimMinProp;
+        private MaterialProperty _rimMaxProp;
 
-        public bool SpecularEnabled = false;
-        public bool NormalMappingEnabled = false;
-        public bool EmissionEnabled = false;
-        public bool RimEnabled = false;
+        private readonly float _rightAlignSpace = 145f;
+        private readonly Color _enabledTextColor = new Color(0.75f, 0.75f, 0.75f);
+        private readonly Color _disabledTextColor = new Color(0.5f, 0.5f, 0.5f);
 
-        public bool IsFirstOpen = true;
+        private enum ShadingType
+        {
+            Ramp = 0,
+            Crisp = 1,
+            Bands = 2,
+            Texture = 3,
+        }
 
         public override void OnGUI(MaterialEditor materialEditorIn, MaterialProperty[] properties)
         {
             if (materialEditorIn == null)
-                throw new ArgumentNullException("materialEditorIn");
+                throw new ArgumentNullException(nameof(materialEditorIn));
 
             MaterialEditor = materialEditorIn;
-            Material material = MaterialEditor.target as Material;
-
-            if (IsFirstOpen)
-            {
-                UpdateState(material);
-                IsFirstOpen = false;
-            }
 
             FindProperties(properties);
-            DrawGUI(material, materialEditorIn);
-
-            UpdateKeywords(material, materialEditorIn);
+            DrawGUI();
         }
 
-        private void UpdateState(Material material)
+        private void FindProperties(MaterialProperty[] properties)
         {
-            SpecularEnabled = CheckKeyword(material, ShaderKeywordStrings._SPECULAR_ON);
-            NormalMappingEnabled = CheckKeyword(material, ShaderKeywordStrings._NORMALMAP);
-            EmissionEnabled = CheckKeyword(material, ShaderKeywordStrings._EMISSION);
-            RimEnabled = CheckKeyword(material, ShaderKeywordStrings._RIM);
+            _baseMapProp = FindProperty("_BaseMap", properties, false);
+            _tintColorProp = FindProperty("_TintColor", properties, false);
+            _shadowColorProp = FindProperty("_ShadowColor", properties, false);
+
+            _shadingTypeProp = FindProperty("_ShadingType", properties, false);
+            _rampThresholdProp = FindProperty("_RampThreshold", properties, false);
+            _rampSmoothingProp = FindProperty("_RampSmoothing", properties, false);
+
+            _specularColorProp = FindProperty("_SpecularColor", properties, false);
+            _specularSizeProp = FindProperty("_SpecSize", properties, false);
+            _specularSmoothingProp = FindProperty("_SpecSmoothing", properties, false);
+
+            _bumpMapProp = FindProperty("_BumpMap", properties, false);
+            _bumpScaleProp = FindProperty("_BumpScale", properties, false);
+
+            _emissionMapProp = FindProperty("_EmissionMap", properties, false);
+            _emissionColorProp = FindProperty("_EmissionColor", properties, false);
+
+            _rimColorProp = FindProperty("_RimColor", properties, false);
+            _rimMinProp = FindProperty("_RimMin", properties, false);
+            _rimMaxProp = FindProperty("_RimMax", properties, false);
         }
 
-        private void DrawGUI(Material material, MaterialEditor materialEditor)
+        private void DrawGUI()
         {
             DrawBaseOptions();
             DrawShadingOptions();
@@ -70,52 +83,6 @@ namespace ShadersShowreel
             DrawEmissionOptions();
             DrawRimOptions();
             DrawOtherOptions();
-        }
-
-        private void UpdateKeywords(Material material, MaterialEditor materialEditor)
-        {
-            CoreUtils.SetKeyword(material, ShaderKeywordStrings._SHADING_RAMP, (ShadingType)_shadingTypeProp.floatValue == ShadingType.Ramp);
-            CoreUtils.SetKeyword(material, ShaderKeywordStrings._SHADING_CRISP, (ShadingType)_shadingTypeProp.floatValue == ShadingType.Crisp);
-            CoreUtils.SetKeyword(material, ShaderKeywordStrings._SHADING_BANDS, (ShadingType)_shadingTypeProp.floatValue == ShadingType.Bands);
-            CoreUtils.SetKeyword(material, ShaderKeywordStrings._SHADING_TEXTURE, (ShadingType)_shadingTypeProp.floatValue == ShadingType.Texture);
-            CoreUtils.SetKeyword(material, ShaderKeywordStrings._SPECULAR_ON, SpecularEnabled);
-            CoreUtils.SetKeyword(material, ShaderKeywordStrings._EMISSION, EmissionEnabled);
-            CoreUtils.SetKeyword(material, ShaderKeywordStrings._RIM, RimEnabled);
-            CoreUtils.SetKeyword(material, ShaderKeywordStrings._NORMALMAP, NormalMappingEnabled);
-
-            if (EditorGUI.EndChangeCheck())
-            {
-                EditorUtility.SetDirty(material);
-            }
-        }
-
-        private void FindProperties(MaterialProperty[] properties)
-        {
-            var material = MaterialEditor?.target as Material;
-            if (material == null)
-                return;
-
-            _baseMapProp = FindProperty("_BaseMap", properties, false);
-            _tintColorProp = FindProperty("_TintColor", properties, false);
-            _shadowColorProp = FindProperty("_ShadowColor", properties, false);
-
-            _shadingTypeProp = FindProperty("_ShadingType", properties, false);
-            _rampThreshold = FindProperty("_RampThreshold", properties, false);
-            _rampSmoothing = FindProperty("_RampSmoothing", properties, false);
-
-            _specularColor = FindProperty("_SpecularColor", properties, false);
-            _specularSize = FindProperty("_SpecSize", properties, false);
-            _specularSmoothing = FindProperty("_SpecSmoothing", properties, false);
-
-            _bumpMapProp = FindProperty("_BumpMap", properties, false);
-            _bumpScaleProp = FindProperty("_BumpScale", properties, false);
-
-            _emissionMapProp = FindProperty("_EmissionMap", properties, false);
-            _emissionColor = FindProperty("_EmissionColor", properties, false);
-
-            _rimColor = FindProperty("_RimColor", properties, false);
-            _rimMin = FindProperty("_RimMin", properties, false);
-            _rimMax = FindProperty("_RimMax", properties, false);
         }
 
         private void DrawBaseOptions()
@@ -128,11 +95,12 @@ namespace ShadersShowreel
 
             DrawEditorLine();
         }
-         
+
         private void DrawShadingOptions()
         {
             DrawDefaultHeader("Shading");
 
+            EditorGUI.showMixedValue = _shadingTypeProp.hasMixedValue;
             EditorGUI.BeginChangeCheck();
 
             ShadingType currentMode = (ShadingType)_shadingTypeProp.floatValue;
@@ -140,93 +108,165 @@ namespace ShadersShowreel
 
             if (EditorGUI.EndChangeCheck())
             {
+                MaterialEditor.RegisterPropertyChangeUndo("Change Shading Type");
                 _shadingTypeProp.floatValue = (float)currentMode;
-            }
 
-            switch (currentMode)
+                foreach (UnityEngine.Object obj in MaterialEditor.targets)
+                {
+                    if (obj is Material mat)
+                    {
+                        UpdateShadingKeywords(mat, currentMode);
+                        EditorUtility.SetDirty(mat);
+                    }
+                }
+            }
+            EditorGUI.showMixedValue = false;
+
+            if (!_shadingTypeProp.hasMixedValue)
             {
-                case ShadingType.Ramp:
-                    MaterialEditor.RangeProperty(_rampThreshold, "Threshold");
-                    MaterialEditor.RangeProperty(_rampSmoothing, "Smoothing");
-                    break;
-                case ShadingType.Crisp:
-                    break;
-                case ShadingType.Bands:
-                    break;
-                case ShadingType.Texture:
-                    break;
+                switch (currentMode)
+                {
+                    case ShadingType.Ramp:
+                        MaterialEditor.RangeProperty(_rampThresholdProp, "Threshold");
+                        MaterialEditor.RangeProperty(_rampSmoothingProp, "Smoothing");
+                        break;
+                    case ShadingType.Crisp:
+                        break;
+                    case ShadingType.Bands:
+                        break;
+                    case ShadingType.Texture:
+                        break;
+                }
             }
 
             DrawEditorLine();
+        }
+
+        private void UpdateShadingKeywords(Material material, ShadingType mode)
+        {
+            CoreUtils.SetKeyword(material, ShaderKeywordStrings._SHADING_RAMP, mode == ShadingType.Ramp);
+            CoreUtils.SetKeyword(material, ShaderKeywordStrings._SHADING_CRISP, mode == ShadingType.Crisp);
+            CoreUtils.SetKeyword(material, ShaderKeywordStrings._SHADING_BANDS, mode == ShadingType.Bands);
+            CoreUtils.SetKeyword(material, ShaderKeywordStrings._SHADING_TEXTURE, mode == ShadingType.Texture);
         }
 
         private void DrawSpecularOptions()
         {
-            DrawEnabableHeader("Specular", ref SpecularEnabled);
-
-            if (SpecularEnabled)
+            if (DrawKeywordHeader("Specular", ShaderKeywordStrings._SPECULAR_ON))
             {
-                MaterialEditor.ColorProperty(_specularColor, "Color");
-                MaterialEditor.RangeProperty(_specularSize, "Size");
-                MaterialEditor.RangeProperty(_specularSmoothing, "Smoothing");
+                MaterialEditor.ColorProperty(_specularColorProp, "Color");
+                MaterialEditor.RangeProperty(_specularSizeProp, "Size");
+                MaterialEditor.RangeProperty(_specularSmoothingProp, "Smoothing");
             }
 
             DrawEditorLine();
         }
-        
+
         private void DrawNormalOptions()
         {
-            DrawEnabableHeader("Normal mapping", ref NormalMappingEnabled);
-
-            if (NormalMappingEnabled)
+            if (DrawKeywordHeader("Normal mapping", ShaderKeywordStrings._NORMALMAP))
             {
                 MaterialEditor.TexturePropertySingleLine(new GUIContent("Normal map"), _bumpMapProp, _bumpScaleProp);
             }
 
             DrawEditorLine();
         }
-        
+
         private void DrawEmissionOptions()
         {
-            DrawEnabableHeader("Emission", ref EmissionEnabled);
-
-            if (EmissionEnabled)
+            if (DrawKeywordHeader("Emission", ShaderKeywordStrings._EMISSION))
             {
                 MaterialEditor.TexturePropertySingleLine(new GUIContent("Emission map"), _emissionMapProp);
-                MaterialEditor.ColorProperty(_emissionColor, "Color");
+                MaterialEditor.ColorProperty(_emissionColorProp, "Color");
             }
 
             DrawEditorLine();
         }
-        
+
         private void DrawRimOptions()
         {
-            DrawEnabableHeader("Rim", ref RimEnabled);
-
-            if (RimEnabled)
+            if (DrawKeywordHeader("Rim", ShaderKeywordStrings._RIM))
             {
-                MaterialEditor.ColorProperty(_rimColor, "Color");
-                MaterialEditor.RangeProperty(_rimMin, "Min");
-                MaterialEditor.RangeProperty(_rimMax, "Max");
+                MaterialEditor.ColorProperty(_rimColorProp, "Color");
+                MaterialEditor.RangeProperty(_rimMinProp, "Min");
+                MaterialEditor.RangeProperty(_rimMaxProp, "Max");
             }
 
             DrawEditorLine();
         }
-        
+
         private void DrawOtherOptions()
         {
             EditorGUILayout.LabelField("Other", EditorStyles.boldLabel);
             MaterialEditor.RenderQueueField();
         }
 
+        private bool DrawKeywordHeader(string headerName, string keyword)
+        {
+            GetKeywordState(keyword, out bool isEnabled, out bool hasMixedValues);
+
+            var headerStyle = GetTextStyleByEnable(isEnabled || hasMixedValues, true);
+
+            EditorGUILayout.BeginHorizontal();
+            EditorGUILayout.LabelField(headerName, headerStyle);
+
+            EditorGUI.showMixedValue = hasMixedValues;
+            EditorGUI.BeginChangeCheck();
+
+            bool newState = EditorGUILayout.Toggle(GUIContent.none, isEnabled, GUILayout.Width(16));
+
+            if (EditorGUI.EndChangeCheck())
+            {
+                Undo.RecordObjects(MaterialEditor.targets, $"Toggle {headerName}");
+                foreach (UnityEngine.Object obj in MaterialEditor.targets)
+                {
+                    if (obj is Material mat)
+                    {
+                        CoreUtils.SetKeyword(mat, keyword, newState);
+                        EditorUtility.SetDirty(mat);
+                    }
+                }
+                isEnabled = newState;
+                hasMixedValues = false;
+            }
+
+            EditorGUI.showMixedValue = false;
+
+            GUILayout.Space(_rightAlignSpace);
+            EditorGUILayout.EndHorizontal();
+
+            return isEnabled && !hasMixedValues;
+        }
+
+        private void GetKeywordState(string keyword, out bool isEnabled, out bool hasMixedValues)
+        {
+            isEnabled = false;
+            hasMixedValues = false;
+
+            UnityEngine.Object[] targets = MaterialEditor.targets;
+            if (targets == null || targets.Length == 0)
+                return;
+
+            if (targets[0] is Material firstMat)
+                isEnabled = firstMat.IsKeywordEnabled(keyword);
+
+            for (int i = 1; i < targets.Length; i++)
+            {
+                if (targets[i] is Material mat && mat.IsKeywordEnabled(keyword) != isEnabled)
+                {
+                    hasMixedValues = true;
+                    break;
+                }
+            }
+        }
+
         private void DrawEditorLine()
         {
-            float height = 2;
             EditorGUILayout.Space();
-            Rect rect = EditorGUILayout.GetControlRect(false, height);
-            rect.height = height;
+            Rect rect = EditorGUILayout.GetControlRect(false, 2f);
+            rect.height = 1f;
             EditorGUI.DrawRect(rect, new Color(0.12f, 0.12f, 0.12f, 1f));
-            rect.y += height;
+            rect.y += 1f;
             EditorGUI.DrawRect(rect, new Color(0.32f, 0.32f, 0.32f, 1f));
             EditorGUILayout.Space();
         }
@@ -237,44 +277,11 @@ namespace ShadersShowreel
             EditorGUILayout.LabelField(headerName, headerStyle);
         }
 
-        private void DrawEnabableHeader(string headerName, ref bool toggle)
-        {
-            var headerStyle = GetTextStyleByEnable(toggle, true);
-            bool enabled = toggle;
-
-            EditorGUILayout.BeginHorizontal();
-            EditorGUILayout.LabelField(headerName, headerStyle);
-            toggle = EditorGUILayout.Toggle("", enabled, GUILayout.Width(16));
-            GUILayout.Space(_rightAlignSpace);
-            EditorGUILayout.EndHorizontal();
-        }
-
-        private bool CheckKeyword(Material mat, string keyword)
-        {
-            return mat.IsKeywordEnabled(keyword);
-        }
-
         private GUIStyle GetTextStyleByEnable(bool enabled, bool bold)
         {
             GUIStyle headerStyle = new GUIStyle(bold ? EditorStyles.boldLabel : EditorStyles.label);
-            if (enabled)
-                headerStyle.normal.textColor = _enabledTextColor;
-            else
-                headerStyle.normal.textColor = _disabledTextColor;
+            headerStyle.normal.textColor = enabled ? _enabledTextColor : _disabledTextColor;
             return headerStyle;
         }
-
-        private enum ShadingType
-        {
-            Ramp = 0,
-            Crisp = 1,
-            Bands = 2,
-            Texture = 3,
-        }
-
-        private float _rightAlignSpace = 145;
-
-        private Color _enabledTextColor = new Color(0.75f, 0.75f, 0.75f);
-        private Color _disabledTextColor = new Color(0.5f, 0.5f, 0.5f);
     }
 }
