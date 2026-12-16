@@ -127,7 +127,7 @@ Shader "Custom/MasterToonLit"
 #if defined(_SHADING_RAMP)
                 shadingInterpolator = smoothstep(_RampThreshold - _RampSmoothing, _RampThreshold + _RampSmoothing, shadingInterpolator);
 #endif
-                half3 result = saturate((shadingInterpolator) + _ShadowColor).xxx;
+                half3 result = saturate((shadingInterpolator) + _ShadowColor);
                 return result;
             }
 
