@@ -13,6 +13,7 @@ namespace ShadersShowreel
         private MaterialProperty _tintColorProp;
         private MaterialProperty _shadowColorProp;
         private MaterialProperty _shadingTypeProp;
+        private MaterialProperty _specularTypeProp;
         private MaterialProperty _rampThresholdProp;
         private MaterialProperty _rampSmoothingProp;
         private MaterialProperty _specularColorProp;
@@ -25,6 +26,10 @@ namespace ShadersShowreel
         private MaterialProperty _rimColorProp;
         private MaterialProperty _rimMinProp;
         private MaterialProperty _rimMaxProp;
+        private MaterialProperty _hairShiftStrengthProp;
+        private MaterialProperty _hairHighlihtSpecExponentProp;
+        private MaterialProperty _hairSpecExponentProp;
+        private MaterialProperty _hairHighlightStrength;
 
         private readonly float _rightAlignSpace = 145f;
         private readonly Color _enabledTextColor = new Color(0.75f, 0.75f, 0.75f);
@@ -36,6 +41,12 @@ namespace ShadersShowreel
             Crisp = 1,
             Bands = 2,
             Texture = 3,
+        }
+
+        private enum SpecularType
+        {
+            BlinnPhong = 0,
+            KajiyaKay = 1,
         }
 
         public override void OnGUI(MaterialEditor materialEditorIn, MaterialProperty[] properties)
@@ -59,9 +70,14 @@ namespace ShadersShowreel
             _rampThresholdProp = FindProperty("_RampThreshold", properties, false);
             _rampSmoothingProp = FindProperty("_RampSmoothing", properties, false);
 
+            _specularTypeProp = FindProperty("_SpecularType", properties, false);
             _specularColorProp = FindProperty("_SpecularColor", properties, false);
             _specularSizeProp = FindProperty("_SpecSize", properties, false);
             _specularSmoothingProp = FindProperty("_SpecSmoothing", properties, false);
+            _hairShiftStrengthProp = FindProperty("_HairShiftStrength", properties, false);
+            _hairSpecExponentProp = FindProperty("_HairSpecExponent", properties, false);
+            _hairHighlihtSpecExponentProp = FindProperty("_HairHighlihtSpecExponent", properties, false);
+            _hairHighlightStrength = FindProperty("_HairHighlightStrength", properties, false);
 
             _bumpMapProp = FindProperty("_BumpMap", properties, false);
             _bumpScaleProp = FindProperty("_BumpScale", properties, false);
@@ -150,13 +166,50 @@ namespace ShadersShowreel
             CoreUtils.SetKeyword(material, ShaderKeywordStrings._SHADING_TEXTURE, mode == ShadingType.Texture);
         }
 
+        private void UpdateSpecularKeywords(Material material, SpecularType mode)
+        {
+            CoreUtils.SetKeyword(material, ShaderKeywordStrings._SPECULAR_BP, mode == SpecularType.BlinnPhong);
+            CoreUtils.SetKeyword(material, ShaderKeywordStrings._SPECULAR_KK, mode == SpecularType.KajiyaKay);
+        }
+
         private void DrawSpecularOptions()
         {
             if (DrawKeywordHeader("Specular", ShaderKeywordStrings._SPECULAR_ON))
             {
+                EditorGUI.showMixedValue = _specularTypeProp.hasMixedValue;
+                EditorGUI.BeginChangeCheck();
+
+                SpecularType currentMode = (SpecularType)_specularTypeProp.floatValue;
+                currentMode = (SpecularType)EditorGUILayout.EnumPopup("Type", currentMode);
+
+                if (EditorGUI.EndChangeCheck())
+                {
+                    MaterialEditor.RegisterPropertyChangeUndo("Change Specular Type");
+                    _specularTypeProp.floatValue = (float)currentMode;
+
+                    foreach (UnityEngine.Object obj in MaterialEditor.targets)
+                    {
+                        if (obj is Material mat)
+                        {
+                            UpdateSpecularKeywords(mat, currentMode);
+                            EditorUtility.SetDirty(mat);
+                        }
+                    }
+                }
+
+                EditorGUI.showMixedValue = false;
+
                 MaterialEditor.ColorProperty(_specularColorProp, "Color");
                 MaterialEditor.RangeProperty(_specularSizeProp, "Size");
                 MaterialEditor.RangeProperty(_specularSmoothingProp, "Smoothing");
+
+                if (currentMode == SpecularType.KajiyaKay)
+                {
+                    MaterialEditor.RangeProperty(_hairHighlightStrength, "Hair Highlight Strength");
+                    MaterialEditor.FloatProperty(_hairShiftStrengthProp, "Hair Shift Strength");
+                    MaterialEditor.FloatProperty(_hairSpecExponentProp, "Hair Specular Exp");
+                    MaterialEditor.FloatProperty(_hairHighlihtSpecExponentProp, "Hair Highlight Specular");
+                }
             }
 
             DrawEditorLine();

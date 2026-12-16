@@ -11,5 +11,7 @@ namespace ShadersShowreel
         public static string _SHADING_TEXTURE = "_SHADING_TEXTURE";
         public static string _SPECULAR_ON = "_SPECULAR_ON";
         public static string _RIM = "_RIM";
+        public static string _SPECULAR_BP = "_SPECULAR_BP";
+        public static string _SPECULAR_KK = "_SPECULAR_KK";
     }
 }

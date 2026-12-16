@@ -9,10 +9,15 @@ Shader "Custom/MasterToonLit"
         _ShadingType ("Type", Float) = 0 
         _RampThreshold ("Threshold", Range(0.0, 1.0)) = 0.5
         _RampSmoothing ("Smoothing", Range(0.0, 1.0)) = 0.25
-
+        
+        _SpecularType ("Type", Float) = 0 
         _SpecularColor ("Color", Color) = (1.0, 1.0, 1.0, 1.0)
         _SpecSize ("Size", Range(0.0, 1.0)) = 0.5
         _SpecSmoothing ("Smoothing", Range(0.0, 1.0)) = 0.25
+        _HairShiftStrength ("HairShiftStrength", Float) = 0.08
+        _HairHighlightStrength ("HairHighlightStrength", Range(0.0, 1.0)) = 1.0
+        _HairSpecExponent ("HairSpecExponent", Float) = 100
+        _HairHighlihtSpecExponent ("HairHighlihtSpecExponent", Float) = 0.5
         
         _BumpMap("Normal Map", 2D) = "bump" {}
         _BumpScale("Normal Scale", Range(0.0, 2.0)) = 1.0
@@ -20,7 +25,7 @@ Shader "Custom/MasterToonLit"
         _EmissionMap("Emission", 2D) = "white" {}
         [HDR] _EmissionColor("Color", Color) = (1.0, 1.0, 1.0, 1.0)
 
-        _RimColor("Color", Color) = (1.0, 1.0, 1.0)
+        _RimColor("Color", Color) = (1.0, 1.0, 1.0, 1.0)
         _RimMin ("Min", Range(0.0, 1.0)) = 0.0
         _RimMax ("Max", Range(0.0, 1.0)) = 0.5
 
@@ -45,16 +50,20 @@ Shader "Custom/MasterToonLit"
             #pragma shader_feature_local _SHADING_RAMP _SHADING_CRISP _SHADING_BANDS _SHADING_TEXTURE
             #pragma shader_feature_local _EMISSION
             #pragma shader_feature_local _SPECULAR_ON
+            #pragma shader_feature_local _SPECULAR_BP _SPECULAR_KK
+            #pragma shader_feature_local _SPECULAR_ON
             #pragma shader_feature_local _NORMALMAP
             #pragma shader_feature_local _RIM
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             struct Attributes
             {
                 float4 positionOS : POSITION;
                 float2 uv : TEXCOORD0;
                 float3 normalOS : NORMAL;
+                float3 tangentOS : TANGENT;
             };
 
             struct Varyings
@@ -62,6 +71,10 @@ Shader "Custom/MasterToonLit"
                 float4 positionHCS : SV_POSITION;
                 float2 uv : TEXCOORD0;
                 float3 normalWS : TEXCOORD1;
+                float3 tangentWS : TEXCOORD2;
+                float3 bitangentWS : TEXCOORD3;
+                float3 positionWS : TEXCOORD4;
+                float3 positionOS : TEXCOORD5;
             };
 
             TEXTURE2D(_BaseMap);
@@ -70,16 +83,18 @@ Shader "Custom/MasterToonLit"
             SAMPLER(sampler_BaseMap);
             SAMPLER(sampler_BumpMap);
             SAMPLER(sampler_EmissionMap);
+            SAMPLER(sampler_SpecularMap);
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
                 float4 _BumpMap_ST;
                 float4 _EmissionMap_ST;
+                float4 _SpecularMap_ST;
                 half4 _TintColor;
                 half4 _ShadowColor;
                 half4 _SpecularColor;
                 half4 _EmissionColor;
-                half3 _RimColor;
+                half4 _RimColor;
                 half _BumpScale;
                 half _RampThreshold;
                 half _RampSmoothing;
@@ -87,6 +102,10 @@ Shader "Custom/MasterToonLit"
                 half _SpecSmoothing;
                 half _RimMin;
                 half _RimMax;
+                half _HairShiftStrength;
+                half _HairSpecExponent;
+                half _HairHighlihtSpecExponent;
+                half _HairHighlightStrength;
             CBUFFER_END
 
             Varyings ToonLitVertex(Attributes IN)
@@ -94,22 +113,125 @@ Shader "Custom/MasterToonLit"
                 Varyings OUT;
                 OUT.positionHCS = TransformObjectToHClip(IN.positionOS.xyz);
                 OUT.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
-                OUT.normalWS = mul(IN.normalOS, (float3x3)unity_WorldToObject);
+                OUT.positionWS = mul(UNITY_MATRIX_M, IN.positionOS);
+                OUT.positionOS = IN.positionOS;
+
+                VertexNormalInputs normalInput = GetVertexNormalInputs(IN.normalOS.xyzz, IN.tangentOS.xyzz);
+                OUT.normalWS = normalInput.normalWS;
+                OUT.tangentWS = normalInput.tangentWS;
+                OUT.bitangentWS = normalInput.bitangentWS;
+
                 return OUT;
             }
 
-            half3 CalculateRimlight(float3 cameraForward, float3 normalWS)
+            half3 CalculateShadingModel(float3 mainLightDir, float3 normalWS, out half shadingInterpolator)
             {
-                half rimVal = (dot(cameraForward, normalWS) + 1.0) / 2.0;
-                rimVal = smoothstep(_RimMin, _RimMax, rimVal);
+                shadingInterpolator = (dot(mainLightDir, normalWS) + 1.0) / 2.0;
+
+#if defined(_SHADING_RAMP)
+                shadingInterpolator = smoothstep(_RampThreshold - _RampSmoothing, _RampThreshold + _RampSmoothing, shadingInterpolator);
+#endif
+                half3 result = saturate((shadingInterpolator) + _ShadowColor);
+                return result;
+            }
+
+            half3 CalculateRimlight(float3 viewDirWS, float3 normalWS)
+            {
+                half rimVal = 1.0 - saturate(dot(normalWS, viewDirWS));
+                rimVal = smoothstep(_RimMin, _RimMax, rimVal) * _RimColor.w;
                 return _RimColor * rimVal;
+            }
+            
+            float Hash11(float p)
+            {
+                p = frac(p * 0.1031);
+                p *= p + 33.33;
+                p *= p + p;
+                return frac(p);
+            }
+
+            half3 CalculateSpecular(float3 normalWS, float3 viewDirWS, float3 mainLightDir, float3 positionOS, half specularMask)
+            {
+#if defined(_SPECULAR_BP)
+                float3 halfDir = normalize(mainLightDir + viewDirWS);
+                float NdotH = saturate(dot(normalWS, halfDir));
+                float specularThreshold = 1.0 - _SpecSize;
+
+                float specularIntensity = smoothstep(
+                    _SpecSize - _SpecSmoothing, 
+                    _SpecSize + _SpecSmoothing, 
+                    NdotH
+                );
+
+                return specularIntensity * _SpecularColor.xyz;
+#elif defined(_SPECULAR_KK) // Kajiya-Kay specular for hairs
+                float frequency = 20.0;
+                float3 hairFlowDir = float3(0.0, -1.0, 0.0);
+                float3 strandDir = normalize(hairFlowDir - normalWS * dot(hairFlowDir, normalWS));
+                float angle = atan2(positionOS.x, positionOS.z) * frequency;
+                    
+                float i = floor(angle);
+                float f = frac(angle);
+                f = f * f * (3.0 - 2.0 * f);
+    
+                float noise = lerp(Hash11(i), Hash11(i + 1.0), f);
+                float shift = (noise - 0.5) * _HairShiftStrength;
+                float3 shiftedTangent = normalize(strandDir + normalWS * shift);
+
+                float3 halfDir = normalize(mainLightDir + viewDirWS);
+                float TdotH = dot(shiftedTangent, halfDir);
+                float sinTH = sqrt(max(0.0, 1.0 - TdotH * TdotH));
+                
+                float specMain = pow(sinTH, _HairSpecExponent);
+                float specHighlight = pow(sinTH, _HairHighlihtSpecExponent);
+                float hairSpecMain = smoothstep(1.0 - _SpecSize - _SpecSmoothing, 1.0 - _SpecSize + _SpecSmoothing, specMain);
+                float hairSpecHighlight = smoothstep(1.0 - _SpecSize - _SpecSmoothing, 1.0 - _SpecSize + _SpecSmoothing, specHighlight);
+
+                return (hairSpecMain * _SpecularColor.xyz + hairSpecHighlight * _HairHighlightStrength) * specularMask;
+#endif
+                return 0;
             }
 
             half4 ToonLitFragment(Varyings IN) : SV_Target
             {
+                Light mainLight = GetMainLight();
                 float3 cameraForward = -UNITY_MATRIX_IT_MV[2].xyz;
-                half4 color = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv) * _TintColor;
-                return color;
+                float3 mainLightDir = GetMainLight().direction;
+                float3 mainLightCol = GetMainLight().color;
+                float3 normalWS = normalize(IN.normalWS);
+                float3 viewDirWS = GetWorldSpaceNormalizeViewDir(IN.positionWS);
+
+                half4 albedo = SAMPLE_TEXTURE2D(
+                    _BaseMap, 
+                    sampler_BaseMap, 
+                    IN.uv);
+
+                half specularMask = albedo.w;
+                albedo *= _TintColor;
+
+                float shadingInterpolator = 0.0;
+
+                half3 shading = CalculateShadingModel(
+                    mainLightDir, 
+                    normalWS,
+                    shadingInterpolator);
+
+                half3 resultColor = albedo * shading * mainLightCol;
+
+#if defined(_RIM)
+                resultColor += CalculateRimlight(viewDirWS, normalWS);
+#endif
+
+#if defined(_EMISSION)
+                resultColor += SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, IN.uv).xyz * _EmissionColor;
+#endif
+
+#if defined(_SPECULAR_ON)
+                half3 specular = CalculateSpecular(normalWS, viewDirWS, mainLightDir, IN.positionOS, specularMask);
+                resultColor += specular;
+#endif
+
+                return resultColor.xyzz;
             }
             ENDHLSL
         }
