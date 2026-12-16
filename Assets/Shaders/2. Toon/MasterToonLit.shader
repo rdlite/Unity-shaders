@@ -124,9 +124,9 @@ Shader "Custom/MasterToonLit"
             {
                 shadingInterpolator = (dot(mainLightDir, normalWS) + 1.0) / 2.0;
 
-#if defined(_SHADING_RAMP)
+            #if defined(_SHADING_RAMP)
                 shadingInterpolator = smoothstep(_RampThreshold - _RampSmoothing, _RampThreshold + _RampSmoothing, shadingInterpolator);
-#endif
+            #endif
                 half3 result = saturate((shadingInterpolator) + _ShadowColor);
                 return result;
             }
@@ -148,7 +148,7 @@ Shader "Custom/MasterToonLit"
 
             half3 CalculateSpecular(float3 normalWS, float3 viewDirWS, float3 mainLightDir, float3 positionOS, half specularMask)
             {
-#if defined(_SPECULAR_BP)
+            #if defined(_SPECULAR_BP)
                 float3 halfDir = normalize(mainLightDir + viewDirWS);
                 float NdotH = saturate(dot(normalWS, halfDir));
 
@@ -159,7 +159,7 @@ Shader "Custom/MasterToonLit"
                 );
 
                 return specularIntensity * _SpecularColor.xyz;
-#elif defined(_SPECULAR_KK) // Kajiya-Kay specular for hairs
+            #elif defined(_SPECULAR_KK) // Kajiya-Kay specular for hairs
                 float frequency = 20.0;
                 float3 hairFlowDir = float3(0.0, -1.0, 0.0);
                 float3 strandDir = normalize(hairFlowDir - normalWS * dot(hairFlowDir, normalWS));
@@ -183,7 +183,7 @@ Shader "Custom/MasterToonLit"
                 float hairSpecHighlight = smoothstep(1.0 - _SpecSize - _SpecSmoothing, 1.0 - _SpecSize + _SpecSmoothing, specHighlight);
 
                 return (hairSpecMain * _SpecularColor.xyz + hairSpecHighlight * _HairHighlightStrength) * specularMask;
-#endif
+            #endif
                 return 0;
             }
 
@@ -205,9 +205,9 @@ Shader "Custom/MasterToonLit"
                 
                 float3 normalWS = normalize(IN.normalWS);
                 
-#if defined(_NORMALMAP)
+            #if defined(_NORMALMAP)
                 normalWS = CalculateNormalmap(normalWS, IN.tangentWS, IN.bitangentWS, IN.uv);
-#endif
+            #endif
 
                 half4 albedo = SAMPLE_TEXTURE2D(
                     _BaseMap, 
@@ -226,21 +226,165 @@ Shader "Custom/MasterToonLit"
 
                 half3 resultColor = albedo * shading * mainLightCol;
 
-#if defined(_RIM)
+            #if defined(_RIM)
                 resultColor += CalculateRimlight(viewDirWS, normalWS);
-#endif
+            #endif
 
-#if defined(_EMISSION)
+            #if defined(_EMISSION)
                 resultColor += SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, IN.uv).xyz * _EmissionColor;
-#endif
+            #endif
 
-#if defined(_SPECULAR_ON)
+            #if defined(_SPECULAR_ON)
                 half3 specular = CalculateSpecular(normalWS, viewDirWS, mainLightDir, IN.positionOS, specularMask);
                 resultColor += specular;
-#endif
+            #endif
 
                 return half4(resultColor, 1.0);
             }
+            ENDHLSL
+        }
+
+        // urp passes
+
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags
+            {
+                "LightMode" = "ShadowCaster"
+            }
+
+            // -------------------------------------
+            // Render State Commands
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+            Cull[_Cull]
+
+            HLSLPROGRAM
+            #pragma target 2.0
+
+            // -------------------------------------
+            // Shader Stages
+            #pragma vertex ShadowPassVertex
+            #pragma fragment ShadowPassFragment
+
+            // -------------------------------------
+            // Material Keywords
+            #pragma shader_feature_local _ALPHATEST_ON
+            #pragma shader_feature_local_fragment _SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A
+
+            //--------------------------------------
+            // GPU Instancing
+            #pragma multi_compile_instancing
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
+
+            // -------------------------------------
+            // Universal Pipeline keywords
+
+            // -------------------------------------
+            // Unity defined keywords
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
+
+            // This is used during shadow map generation to differentiate between directional and punctual light shadows, as they use different formulas to apply Normal Bias
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+
+            // -------------------------------------
+            // Includes
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/ShadowCasterPass.hlsl"
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthOnly"
+            Tags
+            {
+                "LightMode" = "DepthOnly"
+            }
+
+            // -------------------------------------
+            // Render State Commands
+            ZWrite On
+            ColorMask R
+            Cull[_Cull]
+
+            HLSLPROGRAM
+            #pragma target 2.0
+
+            // -------------------------------------
+            // Shader Stages
+            #pragma vertex DepthOnlyVertex
+            #pragma fragment DepthOnlyFragment
+
+            // -------------------------------------
+            // Material Keywords
+            #pragma shader_feature_local _ALPHATEST_ON
+            #pragma shader_feature_local_fragment _SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A
+
+            // -------------------------------------
+            // Unity defined keywords
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
+
+            //--------------------------------------
+            // GPU Instancing
+            #pragma multi_compile_instancing
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
+
+            // -------------------------------------
+            // Includes
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl"
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthNormals"
+            Tags
+            {
+                "LightMode" = "DepthNormals"
+            }
+
+            // -------------------------------------
+            // Render State Commands
+            ZWrite On
+            Cull[_Cull]
+
+            HLSLPROGRAM
+            #pragma target 2.0
+
+            // -------------------------------------
+            // Shader Stages
+            #pragma vertex DepthNormalsVertex
+            #pragma fragment DepthNormalsFragment
+
+            // -------------------------------------
+            // Material Keywords
+            #pragma shader_feature_local _NORMALMAP
+            #pragma shader_feature_local _PARALLAXMAP
+            #pragma shader_feature_local _ _DETAIL_MULX2 _DETAIL_SCALED
+            #pragma shader_feature_local _ALPHATEST_ON
+            #pragma shader_feature_local_fragment _SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A
+
+            // -------------------------------------
+            // Unity defined keywords
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
+
+            // -------------------------------------
+            // Universal Pipeline keywords
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
+
+            //--------------------------------------
+            // GPU Instancing
+            #pragma multi_compile_instancing
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
+
+            // -------------------------------------
+            // Includes
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl"
             ENDHLSL
         }
     }
