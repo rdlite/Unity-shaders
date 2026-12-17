@@ -54,10 +54,11 @@ Shader "Custom/MasterToonLit"
             #pragma shader_feature_local _NORMALMAP
             #pragma shader_feature_local _RIM
 
-                        // urp keywords
+            // urp keywords
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile _ EVALUATE_SH_MIXED EVALUATE_SH_VERTEX
+            #pragma multi_compile _ _FORWARD_PLUS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
@@ -134,27 +135,37 @@ Shader "Custom/MasterToonLit"
                 half _HairSpecExponent;
                 half _HairHighlihtSpecExponent;
                 half _HairHighlightStrength;
+                half _ReceiveShadows;
             CBUFFER_END
 
             Varyings ToonLitVertex(Attributes IN)
             {
                 Varyings OUT;
-                OUT.positionHCS = TransformObjectToHClip(IN.positionOS.xyz);
-                OUT.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
-                OUT.positionWS = mul(UNITY_MATRIX_M, IN.positionOS).xyz;
+                VertexPositionInputs posInputs = GetVertexPositionInputs(IN.positionOS.xyz);
+                VertexNormalInputs normalInput = GetVertexNormalInputs(IN.normalOS, IN.tangentOS.xyzz);
+
+                OUT.positionHCS = posInputs.positionCS;
+                OUT.positionWS = posInputs.positionWS;
                 OUT.positionOS = IN.positionOS;
 
-                VertexNormalInputs normalInput = GetVertexNormalInputs(IN.normalOS, IN.tangentOS.xyzz);
                 OUT.normalWS = normalInput.normalWS;
                 OUT.tangentWS = normalInput.tangentWS;
                 OUT.bitangentWS = normalInput.bitangentWS;
+                
+                OUT.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
 
                 return OUT;
             }
-
-            half3 CalculateShadingModel(float3 mainLightDir, float3 normalWS, out half shadingInterpolator)
+            
+            half ReceivedShadowAttenuation(half attenuation)
             {
-                shadingInterpolator = (dot(mainLightDir, normalWS) + 1.0) / 2.0;
+                half oneMinus = 1.0 - _ReceiveShadows;
+                return oneMinus + attenuation * _ReceiveShadows;
+            }
+
+            half3 CalculateShadingModel(float3 mainLightDir, float3 normalWS)
+            {
+                half shadingInterpolator = (dot(mainLightDir, normalWS) + 1.0) / 2.0;
 
             #if defined(_SHADING_RAMP)
                 shadingInterpolator = smoothstep(_RampThreshold - _RampSmoothing, _RampThreshold + _RampSmoothing, shadingInterpolator);
@@ -170,7 +181,7 @@ Shader "Custom/MasterToonLit"
                 return _RimColor.xyz * rimVal;
             }
             
-            float Hash11(float p)
+            half Hash11(half p)
             {
                 p = frac(p * 0.1031);
                 p *= p + 33.33;
@@ -178,11 +189,30 @@ Shader "Custom/MasterToonLit"
                 return frac(p);
             }
 
-            half3 CalculateSpecular(float3 normalWS, float3 viewDirWS, float3 mainLightDir, float3 positionOS, half specularMask)
+            half3 CalculateAdditionalLights(Varyings IN, float3 normalWS)
             {
-            #if defined(_SPECULAR_BP)
+                half3 additionalColor = half3(0.0, 0.0, 0.0);
+            #if defined(_ADDITIONAL_LIGHTS)
+                InputData inputData = (InputData)0;
+                inputData.positionWS = IN.positionWS;
+                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(IN.positionHCS);
+
+                uint pixelLightCount = GetAdditionalLightsCount();
+                LIGHT_LOOP_BEGIN(pixelLightCount)
+                    Light light = GetAdditionalLight(lightIndex, IN.positionWS);
+                    half ndotl = saturate(dot(normalWS, light.direction) * 0.5 + 0.5);
+                    additionalColor += light.color * (light.distanceAttenuation * ndotl * 0.5);
+                LIGHT_LOOP_END
+            #endif
+                return additionalColor;
+            }
+
+            half3 CalculateSpecular(float3 normalWS, float3 viewDirWS, float3 mainLightDir, float3 positionOS, half specularMask, float shadowAttenuation)
+            {
+                half recievedShadowAttenuation = ReceivedShadowAttenuation(shadowAttenuation);
+            #if defined(_SPECULAR_BP) // usual Blinn-Phong
                 float3 halfDir = normalize(mainLightDir + viewDirWS);
-                float NdotH = saturate(dot(normalWS, halfDir));
+                half NdotH = saturate(dot(normalWS, halfDir));
 
                 float specularIntensity = smoothstep(
                     _SpecSize - _SpecSmoothing, 
@@ -190,31 +220,31 @@ Shader "Custom/MasterToonLit"
                     NdotH
                 );
 
-                return specularIntensity * _SpecularColor.xyz;
+                return specularIntensity * _SpecularColor.xyz * recievedShadowAttenuation;
             #elif defined(_SPECULAR_KK) // Kajiya-Kay specular for hairs
-                float frequency = 20.0;
+                half frequency = 20.0;
                 float3 hairFlowDir = float3(0.0, -1.0, 0.0);
                 float3 strandDir = normalize(hairFlowDir - normalWS * dot(hairFlowDir, normalWS));
-                float angle = atan2(positionOS.x, positionOS.z) * frequency;
+                half angle = atan2(positionOS.x, positionOS.z) * frequency;
                     
-                float i = floor(angle);
-                float f = frac(angle);
+                half i = floor(angle);
+                half f = frac(angle);
                 f = f * f * (3.0 - 2.0 * f);
     
-                float noise = lerp(Hash11(i), Hash11(i + 1.0), f);
-                float shift = (noise - 0.5) * _HairShiftStrength;
+                half noise = lerp(Hash11(i), Hash11(i + 1.0), f);
+                half shift = (noise - 0.5) * _HairShiftStrength;
                 float3 shiftedTangent = normalize(strandDir + normalWS * shift);
 
                 float3 halfDir = normalize(mainLightDir + viewDirWS);
-                float TdotH = dot(shiftedTangent, halfDir);
-                float sinTH = sqrt(max(0.0, 1.0 - TdotH * TdotH));
+                half TdotH = dot(shiftedTangent, halfDir);
+                half sinTH = sqrt(max(0.0, 1.0 - TdotH * TdotH));
                 
-                float specMain = pow(sinTH, _HairSpecExponent);
-                float specHighlight = pow(sinTH, _HairHighlihtSpecExponent);
-                float hairSpecMain = smoothstep(1.0 - _SpecSize - _SpecSmoothing, 1.0 - _SpecSize + _SpecSmoothing, specMain);
-                float hairSpecHighlight = smoothstep(1.0 - _SpecSize - _SpecSmoothing, 1.0 - _SpecSize + _SpecSmoothing, specHighlight);
+                half specMain = pow(sinTH, _HairSpecExponent);
+                half specHighlight = pow(sinTH, _HairHighlihtSpecExponent);
+                half hairSpecMain = smoothstep(1.0 - _SpecSize - _SpecSmoothing, 1.0 - _SpecSize + _SpecSmoothing, specMain);
+                half hairSpecHighlight = smoothstep(1.0 - _SpecSize - _SpecSmoothing, 1.0 - _SpecSize + _SpecSmoothing, specHighlight);
 
-                return (hairSpecMain * _SpecularColor.xyz + hairSpecHighlight * _HairHighlightStrength) * specularMask;
+                return (hairSpecMain * _SpecularColor.xyz + hairSpecHighlight * _HairHighlightStrength * recievedShadowAttenuation) * specularMask;
             #endif
                 return 0;
             }
@@ -228,9 +258,19 @@ Shader "Custom/MasterToonLit"
                 return normalize(TransformTangentToWorld(normalTS, tangentToWorld));
             }
 
+            float3 CalculateLightsAndShadows(Varyings IN, Light mainLight, float3 normalWS)
+            {
+                half3 directLight = mainLight.color * ReceivedShadowAttenuation(mainLight.shadowAttenuation);
+                half3 additionalLights = CalculateAdditionalLights(IN, normalWS);
+                half3 ambientLight = SampleSH(normalWS);
+
+                return directLight + ambientLight + additionalLights;
+            }
+
             half4 ToonLitFragment(Varyings IN) : SV_Target
             {
-                Light mainLight = GetMainLight();
+                float4 shadowCoord = TransformWorldToShadowCoord(IN.positionWS);
+                Light mainLight = GetMainLight(shadowCoord);
                 float3 mainLightDir = mainLight.direction;
                 float3 mainLightCol = mainLight.color;
                 float3 viewDirWS = GetWorldSpaceNormalizeViewDir(IN.positionWS);
@@ -249,14 +289,12 @@ Shader "Custom/MasterToonLit"
                 half specularMask = albedo.w;
                 albedo *= _TintColor;
 
-                float shadingInterpolator = 0.0;
-
                 half3 shading = CalculateShadingModel(
                     mainLightDir, 
-                    normalWS,
-                    shadingInterpolator);
+                    normalWS);
 
-                half3 resultColor = albedo * shading * mainLightCol;
+                half3 lightsAndShadows = CalculateLightsAndShadows(IN, mainLight, normalWS);
+                half3 resultColor = albedo * shading * mainLightCol * lightsAndShadows;
 
             #if defined(_RIM)
                 resultColor += CalculateRimlight(viewDirWS, normalWS);
@@ -267,7 +305,7 @@ Shader "Custom/MasterToonLit"
             #endif
 
             #if defined(_SPECULAR_ON)
-                half3 specular = CalculateSpecular(normalWS, viewDirWS, mainLightDir, IN.positionOS, specularMask);
+                half3 specular = CalculateSpecular(normalWS, viewDirWS, mainLightDir, IN.positionOS, specularMask, mainLight.shadowAttenuation);
                 resultColor += specular;
             #endif
 

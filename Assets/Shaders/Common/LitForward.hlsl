@@ -44,7 +44,6 @@ Varyings LitVertex(Attributes IN)
     OUT.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
     
     float sign = IN.tangentOS.w * GetOddNegativeScale();
-    //half4 tangentWS = half4(normalInput.tangentWS.xyz, sign);
     OUT.tangentWS = half4(TransformObjectToWorldDir(IN.tangentOS.xyz), sign);
     
     return OUT;

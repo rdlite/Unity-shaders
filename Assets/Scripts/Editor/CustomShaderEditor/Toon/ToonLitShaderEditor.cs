@@ -1,6 +1,7 @@
 using System;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 
 namespace ShadersShowreel
@@ -29,9 +30,10 @@ namespace ShadersShowreel
         private MaterialProperty _hairShiftStrengthProp;
         private MaterialProperty _hairHighlihtSpecExponentProp;
         private MaterialProperty _hairSpecExponentProp;
-        private MaterialProperty _hairHighlightStrength;
+        private MaterialProperty _hairHighlightStrengthProp;
 
         private readonly float _rightAlignSpace = 145f;
+        private readonly float _toggleAlignSpace = 16f;
         private readonly Color _enabledTextColor = new Color(0.75f, 0.75f, 0.75f);
         private readonly Color _disabledTextColor = new Color(0.5f, 0.5f, 0.5f);
 
@@ -77,7 +79,7 @@ namespace ShadersShowreel
             _hairShiftStrengthProp = FindProperty("_HairShiftStrength", properties, false);
             _hairSpecExponentProp = FindProperty("_HairSpecExponent", properties, false);
             _hairHighlihtSpecExponentProp = FindProperty("_HairHighlihtSpecExponent", properties, false);
-            _hairHighlightStrength = FindProperty("_HairHighlightStrength", properties, false);
+            _hairHighlightStrengthProp = FindProperty("_HairHighlightStrength", properties, false);
 
             _bumpMapProp = FindProperty("_BumpMap", properties, false);
             _bumpScaleProp = FindProperty("_BumpScale", properties, false);
@@ -205,7 +207,7 @@ namespace ShadersShowreel
 
                 if (currentMode == SpecularType.KajiyaKay)
                 {
-                    MaterialEditor.RangeProperty(_hairHighlightStrength, "Hair Highlight Strength");
+                    MaterialEditor.RangeProperty(_hairHighlightStrengthProp, "Hair Highlight Strength");
                     MaterialEditor.FloatProperty(_hairShiftStrengthProp, "Hair Shift Strength");
                     MaterialEditor.FloatProperty(_hairSpecExponentProp, "Hair Specular Exp");
                     MaterialEditor.FloatProperty(_hairHighlihtSpecExponentProp, "Hair Highlight Specular");
@@ -250,7 +252,38 @@ namespace ShadersShowreel
 
         private void DrawOtherOptions()
         {
+            GetShaderFieldState("_ReceiveShadows", out bool isEnabled, out bool hasMixedValues);
+
             EditorGUILayout.LabelField("Other", EditorStyles.boldLabel);
+
+            EditorGUILayout.BeginHorizontal();
+            EditorGUILayout.LabelField("Receive Shadows");
+
+            EditorGUI.showMixedValue = hasMixedValues;
+            EditorGUI.BeginChangeCheck();
+
+            bool newState = EditorGUILayout.Toggle("", isEnabled, GUILayout.Width(_toggleAlignSpace));
+
+            if (EditorGUI.EndChangeCheck())
+            {
+                Undo.RecordObjects(MaterialEditor.targets, $"Toggle receive shadows");
+                foreach (UnityEngine.Object obj in MaterialEditor.targets)
+                {
+                    if (obj is Material mat)
+                    {
+                        mat.SetFloat("_ReceiveShadows", newState ? 1.0f : 0.0f);
+                        EditorUtility.SetDirty(mat);
+                    }
+                }
+                isEnabled = newState;
+                hasMixedValues = false;
+            }
+
+            EditorGUI.showMixedValue = false;
+
+            GUILayout.Space(_rightAlignSpace);
+            EditorGUILayout.EndHorizontal();
+
             MaterialEditor.RenderQueueField();
         }
 
@@ -266,7 +299,7 @@ namespace ShadersShowreel
             EditorGUI.showMixedValue = hasMixedValues;
             EditorGUI.BeginChangeCheck();
 
-            bool newState = EditorGUILayout.Toggle(GUIContent.none, isEnabled, GUILayout.Width(16));
+            bool newState = EditorGUILayout.Toggle(GUIContent.none, isEnabled, GUILayout.Width(_toggleAlignSpace));
 
             if (EditorGUI.EndChangeCheck())
             {
@@ -306,6 +339,25 @@ namespace ShadersShowreel
             for (int i = 1; i < targets.Length; i++)
             {
                 if (targets[i] is Material mat && mat.IsKeywordEnabled(keyword) != isEnabled)
+                {
+                    hasMixedValues = true;
+                    break;
+                }
+            }
+        }
+
+        private void GetShaderFieldState(string fieldName, out bool isEnabled, out bool hasMixedValues)
+        {
+            isEnabled = false;
+            hasMixedValues = false;
+            UnityEngine.Object[] targets = MaterialEditor.targets;
+            if (targets == null || targets.Length == 0)
+                return;
+            if (targets[0] is Material firstMat)
+                isEnabled = firstMat.GetFloat(fieldName) > 0.5f;
+            for (int i = 1; i < targets.Length; i++)
+            {
+                if (targets[i] is Material mat && (mat.GetFloat(fieldName) > 0.5f) != isEnabled)
                 {
                     hasMixedValues = true;
                     break;

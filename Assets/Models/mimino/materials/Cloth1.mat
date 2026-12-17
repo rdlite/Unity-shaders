@@ -113,7 +113,7 @@ Material:
     - _Parallax: 0.02
     - _QueueOffset: 0
     - _RampSmoothing: 0.097
-    - _RampThreshold: 0.795
+    - _RampThreshold: 0.5
     - _ReceiveShadows: 1
     - _RimMax: 0.98
     - _RimMin: 0.101
