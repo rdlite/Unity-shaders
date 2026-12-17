@@ -17,6 +17,7 @@ namespace ShadersShowreel
         private MaterialProperty _specularTypeProp;
         private MaterialProperty _rampThresholdProp;
         private MaterialProperty _rampSmoothingProp;
+        private MaterialProperty _bandsCountProp;
         private MaterialProperty _specularColorProp;
         private MaterialProperty _specularSizeProp;
         private MaterialProperty _specularSmoothingProp;
@@ -71,6 +72,7 @@ namespace ShadersShowreel
             _shadingTypeProp = FindProperty("_ShadingType", properties, false);
             _rampThresholdProp = FindProperty("_RampThreshold", properties, false);
             _rampSmoothingProp = FindProperty("_RampSmoothing", properties, false);
+            _bandsCountProp = FindProperty("_BandsCount", properties, false);
 
             _specularTypeProp = FindProperty("_SpecularType", properties, false);
             _specularColorProp = FindProperty("_SpecularColor", properties, false);
@@ -144,13 +146,17 @@ namespace ShadersShowreel
             {
                 switch (currentMode)
                 {
+                    case ShadingType.Bands:
+                        MaterialEditor.RangeProperty(_rampThresholdProp, "Threshold");
+                        MaterialEditor.RangeProperty(_rampSmoothingProp, "Smoothing");
+                        _bandsCountProp.floatValue = EditorGUILayout.IntSlider("Bands Count", Mathf.RoundToInt(_bandsCountProp.floatValue), 2, 10);
+                        break;
                     case ShadingType.Ramp:
                         MaterialEditor.RangeProperty(_rampThresholdProp, "Threshold");
                         MaterialEditor.RangeProperty(_rampSmoothingProp, "Smoothing");
                         break;
                     case ShadingType.Crisp:
-                        break;
-                    case ShadingType.Bands:
+                        MaterialEditor.RangeProperty(_rampThresholdProp, "Threshold");
                         break;
                     case ShadingType.Texture:
                         break;

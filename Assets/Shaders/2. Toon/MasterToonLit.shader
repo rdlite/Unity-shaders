@@ -9,6 +9,7 @@ Shader "Custom/MasterToonLit"
         _ShadingType ("Type", Float) = 0 
         _RampThreshold ("Threshold", Range(0.0, 1.0)) = 0.5
         _RampSmoothing ("Smoothing", Range(0.0, 1.0)) = 0.25
+        _BandsCount ("Bands Count", Range(2, 10)) = 3
         
         _SpecularType ("Type", Float) = 0 
         _SpecularColor ("Color", Color) = (1.0, 1.0, 1.0, 1.0)
@@ -127,6 +128,7 @@ Shader "Custom/MasterToonLit"
                 half _BumpScale;
                 half _RampThreshold;
                 half _RampSmoothing;
+                half _BandsCount;
                 half _SpecSize;
                 half _SpecSmoothing;
                 half _RimMin;
@@ -169,8 +171,15 @@ Shader "Custom/MasterToonLit"
 
             #if defined(_SHADING_RAMP)
                 shadingInterpolator = smoothstep(_RampThreshold - _RampSmoothing, _RampThreshold + _RampSmoothing, shadingInterpolator);
+            #elif defined(_SHADING_CRISP)
+                shadingInterpolator = step(_RampThreshold, shadingInterpolator);
+            #elif defined(_SHADING_BANDS)
+                float remappedSmoothing = _RampSmoothing / 2.0;
+                shadingInterpolator = smoothstep(_RampThreshold - remappedSmoothing, _RampThreshold + remappedSmoothing, shadingInterpolator);
+                shadingInterpolator = pow(floor(shadingInterpolator * _BandsCount) / _BandsCount, 2.0);
+            #elif defined(_SHADING_TEXTURE)
             #endif
-                half3 result = saturate((shadingInterpolator) + _ShadowColor);
+                half3 result = saturate(shadingInterpolator + _ShadowColor);
                 return result;
             }
 

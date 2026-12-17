@@ -20,7 +20,7 @@ RenderSettings:
   m_FogDensity: 0.01
   m_LinearFogStart: 0
   m_LinearFogEnd: 300
-  m_AmbientSkyColor: {r: 0.7509433, g: 0.6901333, b: 0.6390102, a: 1}
+  m_AmbientSkyColor: {r: 0.6603774, g: 0.57977706, b: 0.51708794, a: 1}
   m_AmbientEquatorColor: {r: 0.114, g: 0.125, b: 0.133, a: 1}
   m_AmbientGroundColor: {r: 0.047, g: 0.043, b: 0.035, a: 1}
   m_AmbientIntensity: 1
@@ -145,8 +145,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 298169981}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.07861002, y: -0.9184886, z: 0.2390733, w: 0.30502987}
-  m_LocalPosition: {x: 2.0964336, y: 1.4198008, z: 2.2841969}
+  m_LocalRotation: {x: -0.12412749, y: 0.8746213, z: -0.30586523, w: -0.35507256}
+  m_LocalPosition: {x: 1.8537016, y: 0.89862823, z: 1.9363012}
   m_LocalScale: {x: 2, y: 2, z: 2}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -426,7 +426,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 979637908}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 52b5fb3aded9f9847a073a8effdb4b3a, type: 3}
   m_Name: 
@@ -628,14 +628,14 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1931023767}
   serializedVersion: 2
-  m_LocalRotation: {x: -0, y: -0.031499643, z: -0, w: 0.9995038}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 298169982}
   m_Father: {fileID: 1404343297}
-  m_LocalEulerAnglesHint: {x: 0, y: 2156.39, z: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
