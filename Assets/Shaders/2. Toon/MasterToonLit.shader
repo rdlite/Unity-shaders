@@ -10,6 +10,9 @@ Shader "Custom/MasterToonLit"
         _RampThreshold ("Threshold", Range(0.0, 1.0)) = 0.5
         _RampSmoothing ("Smoothing", Range(0.0, 1.0)) = 0.25
         _BandsCount ("Bands Count", Range(2, 10)) = 3
+        _ShadingMap("Shading Pattern", 2D) = "white" {}
+        _ShadingTiling("Shading Tiling", Float) = 15.0
+        _ShadowCutoff("Deep Shadow Cutoff", Range(0.0, 0.5)) = 0.05
         
         _SpecularType ("Type", Float) = 0 
         _SpecularColor ("Color", Color) = (1.0, 1.0, 1.0, 1.0)
@@ -108,6 +111,9 @@ Shader "Custom/MasterToonLit"
                 float3 bitangentWS : TEXCOORD3;
                 float3 positionWS : TEXCOORD4;
                 float4 positionOS : TEXCOORD5;
+            #if defined(_SHADING_TEXTURE)
+                float4 objectClip : TEXCOORD6;
+            #endif
             };
 
             TEXTURE2D(_BaseMap);
@@ -117,9 +123,15 @@ Shader "Custom/MasterToonLit"
             SAMPLER(sampler_BumpMap);
             SAMPLER(sampler_EmissionMap);
 
+        #if defined(_SHADING_TEXTURE)
+            TEXTURE2D(_ShadingMap);
+            SAMPLER(sampler_ShadingMap);
+        #endif
+
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
                 float4 _BumpMap_ST;
+                float4 _ShadingMap_ST;
                 half4 _TintColor;
                 half4 _ShadowColor;
                 half4 _SpecularColor;
@@ -129,6 +141,8 @@ Shader "Custom/MasterToonLit"
                 half _RampThreshold;
                 half _RampSmoothing;
                 half _BandsCount;
+                float _ShadingTiling;
+                half _ShadowCutoff;
                 half _SpecSize;
                 half _SpecSmoothing;
                 half _RimMin;
@@ -156,6 +170,11 @@ Shader "Custom/MasterToonLit"
                 
                 OUT.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
 
+            #if defined(_SHADING_TEXTURE)
+                float3 objectOriginWS = TransformObjectToWorld(float3(0.0, 0.0, 0.0));
+                OUT.objectClip = TransformWorldToHClip(objectOriginWS);
+            #endif
+
                 return OUT;
             }
             
@@ -165,9 +184,9 @@ Shader "Custom/MasterToonLit"
                 return oneMinus + attenuation * _ReceiveShadows;
             }
 
-            half3 CalculateShadingModel(float3 mainLightDir, float3 normalWS)
+            half3 CalculateShadingModel(Varyings IN, Light mainLight, float3 normalWS)
             {
-                half shadingInterpolator = (dot(mainLightDir, normalWS) + 1.0) / 2.0;
+                half shadingInterpolator = (dot(mainLight.direction, normalWS) + 1.0) / 2.0;
 
             #if defined(_SHADING_RAMP)
                 shadingInterpolator = smoothstep(_RampThreshold - _RampSmoothing, _RampThreshold + _RampSmoothing, shadingInterpolator);
@@ -178,6 +197,34 @@ Shader "Custom/MasterToonLit"
                 shadingInterpolator = smoothstep(_RampThreshold - remappedSmoothing, _RampThreshold + remappedSmoothing, shadingInterpolator);
                 shadingInterpolator = pow(floor(shadingInterpolator * _BandsCount) / _BandsCount, 2.0);
             #elif defined(_SHADING_TEXTURE)
+                half lighting = shadingInterpolator * ReceivedShadowAttenuation(mainLight.shadowAttenuation);
+                half textureInterpolator = smoothstep(
+                    _RampThreshold - _RampSmoothing,
+                    _RampThreshold + _RampSmoothing,
+                    lighting
+                );
+
+                float2 screenUV = GetNormalizedScreenSpaceUV(IN.positionHCS);
+                float2 objectScreenUV = ComputeScreenPos(IN.objectClip).xy / max(IN.objectClip.w, 0.0001);
+                
+                float2 centeredUV = screenUV - objectScreenUV;
+                float aspect = _ScaledScreenParams.x / _ScaledScreenParams.y;
+                
+                float3 objectOriginWS = TransformObjectToWorld(float3(0.0, 0.0, 0.0));
+                float objDist = distance(GetCameraPositionWS(), objectOriginWS);
+                float fovScale = UNITY_MATRIX_P._m11; 
+
+                float2 patternUV = centeredUV * float2(aspect, 1.0) * _ShadingTiling * (objDist / fovScale) * 0.1;
+                half patternSample = SAMPLE_TEXTURE2D(_ShadingMap, sampler_ShadingMap, patternUV).r;
+
+                half mask = 1.0 - patternSample;
+                half aa = fwidth(mask);
+                half patternMask = smoothstep(mask - aa, mask + aa, textureInterpolator);
+
+                half deepShadowMask = step(_ShadowCutoff, textureInterpolator);
+                half finalLightMask = patternMask * deepShadowMask;
+
+                return lerp(_ShadowColor.rgb, half3(1.0, 1.0, 1.0), finalLightMask);
             #endif
                 half3 result = saturate(shadingInterpolator + _ShadowColor);
                 return result;
@@ -299,7 +346,8 @@ Shader "Custom/MasterToonLit"
                 albedo *= _TintColor;
 
                 half3 shading = CalculateShadingModel(
-                    mainLightDir, 
+                    IN,
+                    mainLight,
                     normalWS);
 
                 half3 lightsAndShadows = CalculateLightsAndShadows(IN, mainLight, normalWS);
@@ -331,149 +379,9 @@ Shader "Custom/MasterToonLit"
             ENDHLSL
         }
 
-        // urp passes
-
-        Pass
-        {
-            Name "ShadowCaster"
-            Tags
-            {
-                "LightMode" = "ShadowCaster"
-            }
-
-            // -------------------------------------
-            // Render State Commands
-            ZWrite On
-            ZTest LEqual
-            ColorMask 0
-            Cull[_Cull]
-
-            HLSLPROGRAM
-            #pragma target 2.0
-
-            // -------------------------------------
-            // Shader Stages
-            #pragma vertex ShadowPassVertex
-            #pragma fragment ShadowPassFragment
-
-            // -------------------------------------
-            // Material Keywords
-            #pragma shader_feature_local _ALPHATEST_ON
-            #pragma shader_feature_local_fragment _SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A
-
-            //--------------------------------------
-            // GPU Instancing
-            #pragma multi_compile_instancing
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
-
-            // -------------------------------------
-            // Universal Pipeline keywords
-
-            // -------------------------------------
-            // Unity defined keywords
-            #pragma multi_compile _ LOD_FADE_CROSSFADE
-
-            // This is used during shadow map generation to differentiate between directional and punctual light shadows, as they use different formulas to apply Normal Bias
-            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
-
-            // -------------------------------------
-            // Includes
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/ShadowCasterPass.hlsl"
-            ENDHLSL
-        }
-
-        Pass
-        {
-            Name "DepthOnly"
-            Tags
-            {
-                "LightMode" = "DepthOnly"
-            }
-
-            // -------------------------------------
-            // Render State Commands
-            ZWrite On
-            ColorMask R
-            Cull[_Cull]
-
-            HLSLPROGRAM
-            #pragma target 2.0
-
-            // -------------------------------------
-            // Shader Stages
-            #pragma vertex DepthOnlyVertex
-            #pragma fragment DepthOnlyFragment
-
-            // -------------------------------------
-            // Material Keywords
-            #pragma shader_feature_local _ALPHATEST_ON
-            #pragma shader_feature_local_fragment _SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A
-
-            // -------------------------------------
-            // Unity defined keywords
-            #pragma multi_compile _ LOD_FADE_CROSSFADE
-
-            //--------------------------------------
-            // GPU Instancing
-            #pragma multi_compile_instancing
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
-
-            // -------------------------------------
-            // Includes
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl"
-            ENDHLSL
-        }
-
-        Pass
-        {
-            Name "DepthNormals"
-            Tags
-            {
-                "LightMode" = "DepthNormals"
-            }
-
-            // -------------------------------------
-            // Render State Commands
-            ZWrite On
-            Cull[_Cull]
-
-            HLSLPROGRAM
-            #pragma target 2.0
-
-            // -------------------------------------
-            // Shader Stages
-            #pragma vertex DepthNormalsVertex
-            #pragma fragment DepthNormalsFragment
-
-            // -------------------------------------
-            // Material Keywords
-            #pragma shader_feature_local _NORMALMAP
-            #pragma shader_feature_local _PARALLAXMAP
-            #pragma shader_feature_local _ _DETAIL_MULX2 _DETAIL_SCALED
-            #pragma shader_feature_local _ALPHATEST_ON
-            #pragma shader_feature_local_fragment _SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A
-
-            // -------------------------------------
-            // Unity defined keywords
-            #pragma multi_compile _ LOD_FADE_CROSSFADE
-
-            // -------------------------------------
-            // Universal Pipeline keywords
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
-
-            //--------------------------------------
-            // GPU Instancing
-            #pragma multi_compile_instancing
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
-
-            // -------------------------------------
-            // Includes
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl"
-            ENDHLSL
-        }
+        UsePass "Universal Render Pipeline/Lit/ShadowCaster"
+        UsePass "Universal Render Pipeline/Lit/DepthOnly"
+        UsePass "Universal Render Pipeline/Lit/DepthNormals"
     }
 
     CustomEditor "ShadersShowreel.ToonLitShaderEditor"

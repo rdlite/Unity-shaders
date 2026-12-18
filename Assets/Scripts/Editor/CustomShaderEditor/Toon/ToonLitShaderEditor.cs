@@ -18,6 +18,9 @@ namespace ShadersShowreel
         private MaterialProperty _rampThresholdProp;
         private MaterialProperty _rampSmoothingProp;
         private MaterialProperty _bandsCountProp;
+        private MaterialProperty _shadingMapProp;
+        private MaterialProperty _shadingTilingProp;
+        private MaterialProperty _shadingCutoffProp;
         private MaterialProperty _specularColorProp;
         private MaterialProperty _specularSizeProp;
         private MaterialProperty _specularSmoothingProp;
@@ -73,6 +76,9 @@ namespace ShadersShowreel
             _rampThresholdProp = FindProperty("_RampThreshold", properties, false);
             _rampSmoothingProp = FindProperty("_RampSmoothing", properties, false);
             _bandsCountProp = FindProperty("_BandsCount", properties, false);
+            _shadingMapProp = FindProperty("_ShadingMap", properties, false);
+            _shadingTilingProp = FindProperty("_ShadingTiling", properties, false);
+            _shadingCutoffProp = FindProperty("_ShadowCutoff", properties, false);
 
             _specularTypeProp = FindProperty("_SpecularType", properties, false);
             _specularColorProp = FindProperty("_SpecularColor", properties, false);
@@ -159,6 +165,9 @@ namespace ShadersShowreel
                         MaterialEditor.RangeProperty(_rampThresholdProp, "Threshold");
                         break;
                     case ShadingType.Texture:
+                        MaterialEditor.TexturePropertySingleLine(new GUIContent("Shading map"), _shadingMapProp);
+                        MaterialEditor.FloatProperty(_shadingTilingProp, "Tiling");
+                        MaterialEditor.RangeProperty(_shadingCutoffProp, "Cutoff");
                         break;
                 }
             }
