@@ -22,7 +22,7 @@ Shader "Custom/MasterToonLit"
         _HairHighlightStrength ("HairHighlightStrength", Range(0.0, 1.0)) = 1.0
         _HairSpecExponent ("HairSpecExponent", Float) = 100
         _HairHighlihtSpecExponent ("HairHighlihtSpecExponent", Float) = 0.5
-        
+
         _BumpMap("Normal Map", 2D) = "bump" {}
         _BumpScale("Normal Scale", Range(0.0, 2.0)) = 1.0
         
@@ -32,6 +32,10 @@ Shader "Custom/MasterToonLit"
         _RimColor("Color", Color) = (1.0, 1.0, 1.0, 1.0)
         _RimMin ("Min", Range(0.0, 1.0)) = 0.0
         _RimMax ("Max", Range(0.0, 1.0)) = 0.5
+
+        _EnableOutline ("Enable Outline", Float) = 1.0
+        _OutlineWidth ("Width", Range(0.1, 5.0)) = 0.5
+        _OutlineColor("Color", Color) = (1, 1, 1, 1)
 
         _ReceiveShadows("Receive Shadows", Float) = 1.0
     }
@@ -43,6 +47,39 @@ Shader "Custom/MasterToonLit"
             "RenderType" = "Opaque" 
             "RenderPipeline" = "UniversalPipeline" 
         }
+        
+        HLSLINCLUDE
+
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+        CBUFFER_START(UnityPerMaterial)
+            float4 _BaseMap_ST;
+            float4 _BumpMap_ST;
+            float4 _ShadingMap_ST;
+            half4 _TintColor;
+            half4 _ShadowColor;
+            half4 _SpecularColor;
+            half4 _EmissionColor;
+            half4 _RimColor;
+            half _BumpScale;
+            half _RampThreshold;
+            half _RampSmoothing;
+            half _BandsCount;
+            float _ShadingTiling;
+            half _ShadowCutoff;
+            half _SpecSize;
+            half _SpecSmoothing;
+            half _RimMin;
+            half _RimMax;
+            half _HairShiftStrength;
+            half _HairSpecExponent;
+            half _HairHighlihtSpecExponent;
+            half _HairHighlightStrength;
+            half _ReceiveShadows;
+            half4 _OutlineColor;
+            half _OutlineWidth;
+        CBUFFER_END
+        ENDHLSL
 
         Pass
         {
@@ -57,6 +94,7 @@ Shader "Custom/MasterToonLit"
             #pragma shader_feature_local _SPECULAR_ON
             #pragma shader_feature_local _NORMALMAP
             #pragma shader_feature_local _RIM
+            #pragma shader_feature_local _OUTLINE_ON
 
             // urp keywords
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
@@ -91,7 +129,6 @@ Shader "Custom/MasterToonLit"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ProbeVolumeVariants.hlsl"
 
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             struct Attributes
@@ -127,32 +164,6 @@ Shader "Custom/MasterToonLit"
             TEXTURE2D(_ShadingMap);
             SAMPLER(sampler_ShadingMap);
         #endif
-
-            CBUFFER_START(UnityPerMaterial)
-                float4 _BaseMap_ST;
-                float4 _BumpMap_ST;
-                float4 _ShadingMap_ST;
-                half4 _TintColor;
-                half4 _ShadowColor;
-                half4 _SpecularColor;
-                half4 _EmissionColor;
-                half4 _RimColor;
-                half _BumpScale;
-                half _RampThreshold;
-                half _RampSmoothing;
-                half _BandsCount;
-                float _ShadingTiling;
-                half _ShadowCutoff;
-                half _SpecSize;
-                half _SpecSmoothing;
-                half _RimMin;
-                half _RimMax;
-                half _HairShiftStrength;
-                half _HairSpecExponent;
-                half _HairHighlihtSpecExponent;
-                half _HairHighlightStrength;
-                half _ReceiveShadows;
-            CBUFFER_END
 
             Varyings ToonLitVertex(Attributes IN)
             {
@@ -376,6 +387,57 @@ Shader "Custom/MasterToonLit"
 
                 return half4(resultColor, 1.0);
             }
+            ENDHLSL
+
+            Stencil
+            {
+                Ref 15
+                Comp Always
+                Pass Replace
+            }
+        }
+
+        Pass
+        {
+            Cull Front
+
+            Tags 
+            { 
+                "LightMode" = "Outline" 
+            }
+
+            HLSLPROGRAM
+
+            #pragma vertex vert
+            #pragma fragment frag
+            
+            struct Attributes
+            {
+                float4 positionOS   : POSITION;
+                float3 normalOS     : NORMAL;
+            };
+
+            struct Varyings
+            {
+                float4 positionHCS : SV_POSITION;
+            };
+
+            Varyings vert(Attributes IN)
+            {                
+                float3 radialDir = normalize(IN.positionOS.xyz);
+                float3 extrudeDir = normalize(lerp(IN.normalOS, radialDir, 0.25));
+                Varyings OUT;
+                float3 outlinePosOS = IN.positionOS.xyz + extrudeDir * (_OutlineWidth / 100.0);
+                VertexPositionInputs posInputs = GetVertexPositionInputs(outlinePosOS);
+                OUT.positionHCS = posInputs.positionCS;
+                return OUT;
+            }
+
+            half4 frag(Varyings IN) : SV_Target
+            {
+                return _OutlineColor;
+            }
+
             ENDHLSL
         }
 

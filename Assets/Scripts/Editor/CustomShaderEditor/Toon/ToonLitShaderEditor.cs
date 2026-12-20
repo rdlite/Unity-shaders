@@ -1,7 +1,6 @@
 using System;
 using UnityEditor;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 
 namespace ShadersShowreel
@@ -35,6 +34,9 @@ namespace ShadersShowreel
         private MaterialProperty _hairHighlihtSpecExponentProp;
         private MaterialProperty _hairSpecExponentProp;
         private MaterialProperty _hairHighlightStrengthProp;
+        private MaterialProperty _outlineEnabledProp;
+        private MaterialProperty _outlineWidthProp;
+        private MaterialProperty _outlineColorProp;
 
         private readonly float _rightAlignSpace = 145f;
         private readonly float _toggleAlignSpace = 16f;
@@ -66,6 +68,13 @@ namespace ShadersShowreel
             DrawGUI();
         }
 
+        public override void AssignNewShaderToMaterial(Material material, Shader oldShader, Shader newShader)
+        {
+            base.AssignNewShaderToMaterial(material, oldShader, newShader);
+            bool isOutlineEnabled = material.IsKeywordEnabled(ShaderKeywordStrings._OUTLINE_ON);
+            material.SetShaderPassEnabled("Outline", isOutlineEnabled);
+        }
+        
         private void FindProperties(MaterialProperty[] properties)
         {
             _baseMapProp = FindProperty("_BaseMap", properties, false);
@@ -98,6 +107,10 @@ namespace ShadersShowreel
             _rimColorProp = FindProperty("_RimColor", properties, false);
             _rimMinProp = FindProperty("_RimMin", properties, false);
             _rimMaxProp = FindProperty("_RimMax", properties, false);
+
+            _outlineEnabledProp = FindProperty("_EnableOutline", properties, false);
+            _outlineWidthProp = FindProperty("_OutlineWidth", properties, false);
+            _outlineColorProp = FindProperty("_OutlineColor", properties, false);
         }
 
         private void DrawGUI()
@@ -108,6 +121,7 @@ namespace ShadersShowreel
             DrawNormalOptions();
             DrawEmissionOptions();
             DrawRimOptions();
+            DrawOutlineOptions();
             DrawOtherOptions();
         }
 
@@ -265,6 +279,17 @@ namespace ShadersShowreel
             DrawEditorLine();
         }
 
+        private void DrawOutlineOptions()
+        {
+            if (DrawKeywordHeader("Outline", ShaderKeywordStrings._OUTLINE_ON))
+            {
+                MaterialEditor.ColorProperty(_outlineColorProp, "Color");
+                MaterialEditor.RangeProperty(_outlineWidthProp, "Width");
+            }
+
+            DrawEditorLine();
+        }
+
         private void DrawOtherOptions()
         {
             GetShaderFieldState("_ReceiveShadows", out bool isEnabled, out bool hasMixedValues);
@@ -324,6 +349,12 @@ namespace ShadersShowreel
                     if (obj is Material mat)
                     {
                         CoreUtils.SetKeyword(mat, keyword, newState);
+
+                        if (keyword == ShaderKeywordStrings._OUTLINE_ON)
+                        {
+                            mat.SetShaderPassEnabled("Outline", mat.IsKeywordEnabled(ShaderKeywordStrings._OUTLINE_ON));
+                        }
+
                         EditorUtility.SetDirty(mat);
                     }
                 }
