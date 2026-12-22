@@ -3,10 +3,15 @@ Shader "Custom/DissolveLit"
     Properties
     {
         [MainTexture] _BaseMap("Base Map", 2D) = "white" {}
+        [NoScaleOffset] _NoiseMap("Noise Map", 2D) = "white" {}
         _NoiseTiling("Noise Tiling", Float) = 1
         _Dissolve("Dissolve", Range(0.0, 1.0)) = 0
         [HDR] _OutlineColor("Outline Color", Color) = (1, 1, 1, 1)
-        _DissolveOutlineWidth("Outline Width", Range(0.5, 20.0)) = 2.0
+        _DissolveOutlineWidth("Outline Width", Range(0.5, 100.0)) = 2.0
+        [Enum(Default, 0, Height, 1)] _DissolveMode ("Dissolve Mode", Float) = 0.0
+        _MinHeight("Min Height", Float) = -0.5
+        _MaxHeight("Max Height", Float) = 0.5
+        _HeightDissolveSmooth("Smoothing", Range(0.0, 1.0)) = 0.75
     }
 
     SubShader
@@ -41,24 +46,42 @@ Shader "Custom/DissolveLit"
                 float4 positionHCS : SV_POSITION;
                 float2 uv : TEXCOORD0;
                 float3 normalWS : TEXCOORD1;
+                float3 positionWS : TEXCOORD2;
+                float objectHeight : TEXCOORD3;
             };
+
+            #define MODE_DEFAULT 0
+            #define MODE_HEIGHT 1
 
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
 
+            TEXTURE2D(_NoiseMap);
+            SAMPLER(sampler_NoiseMap);
+
             CBUFFER_START(UnityPerMaterial)
                 half4 _OutlineColor;
                 float4 _BaseMap_ST;
+                float4 _NoiseMap_ST;
                 half _Dissolve;
                 half _NoiseTiling;
                 half _DissolveOutlineWidth;
+                float _DissolveMode;
+                float _MinHeight;
+                float _MaxHeight;
+                float _HeightDissolveSmooth;
             CBUFFER_END
 
             Varyings vert(Attributes IN)
             {
                 Varyings OUT;
-                OUT.positionHCS = TransformObjectToHClip(IN.positionOS.xyz);
+                
+                VertexPositionInputs posInputs = GetVertexPositionInputs(IN.positionOS.xyz);
+                OUT.positionHCS = posInputs.positionCS;
+                OUT.positionWS = posInputs.positionWS;
                 OUT.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
+
+                OUT.objectHeight = TransformObjectToWorld(float3(0.0, 0.0, 0.0)).y;
 
                 VertexNormalInputs normalInput = GetVertexNormalInputs(IN.normalOS, IN.tangentOS.xyzz);
                 OUT.normalWS = normalInput.normalWS;
@@ -66,53 +89,78 @@ Shader "Custom/DissolveLit"
                 return OUT;
             }
 
-            // unity noise generation code
-            float2 unity_gradientNoise_dir(float2 p)
+            float InverseLerp(float A, float B, float T)
             {
-                p = p % 289;
-                float x = (34 * p.x + 1) * p.x % 289 + p.y;
-                x = (34 * x + 1) * x % 289;
-                x = frac(x / 41) * 2 - 1;
-                return normalize(float2(x - floor(x + 0.5), abs(x) - 0.5));
+                return (T - A)/(B - A);
             }
 
-            float unity_gradientNoise(float2 p)
+            float2 TriplanarWithMetric(Varyings IN)
             {
-                float2 ip = floor(p);
-                float2 fp = frac(p);
-                float d00 = dot(unity_gradientNoise_dir(ip), fp);
-                float d01 = dot(unity_gradientNoise_dir(ip + float2(0, 1)), fp - float2(0, 1));
-                float d10 = dot(unity_gradientNoise_dir(ip + float2(1, 0)), fp - float2(1, 0));
-                float d11 = dot(unity_gradientNoise_dir(ip + float2(1, 1)), fp - float2(1, 1));
-                fp = fp * fp * fp * (fp * (fp * 6 - 15) + 10);
-                return lerp(lerp(d00, d01, fp.y), lerp(d10, d11, fp.y), fp.x);
+                float3 node_UV = IN.positionWS * _NoiseTiling;
+                float3 node_Blend = pow(abs(IN.normalWS), 2.0);
+                node_Blend /= dot(node_Blend, 1.0);
+
+                float noiseX = SAMPLE_TEXTURE2D(_NoiseMap, sampler_NoiseMap, node_UV.zy).x;
+                float noiseY = SAMPLE_TEXTURE2D(_NoiseMap, sampler_NoiseMap, node_UV.xz).x;
+                float noiseZ = SAMPLE_TEXTURE2D(_NoiseMap, sampler_NoiseMap, node_UV.xy).x;
+                float rawNoise = noiseX * node_Blend.x + noiseY * node_Blend.y + noiseZ * node_Blend.z;
+
+                float fwX = length(fwidth(node_UV.zy));
+                float fwY = length(fwidth(node_UV.xz));
+                float fwZ = length(fwidth(node_UV.xy));
+                float uvPixelSize = fwX * node_Blend.x + fwY * node_Blend.y + fwZ * node_Blend.z;
+
+                return float2(rawNoise, uvPixelSize);
             }
 
-            half4 CalculateNoise(half2 uv)
+            half4 CalculateNoise(Varyings IN)
             {
-                half4 noise = half4(0.0, 0.0, 0.0, saturate(unity_gradientNoise(uv * _NoiseTiling) + 0.5));
-                float fw = max(fwidth((float)noise.w), 0.00001);
-                half widthInNoise = (half)(_DissolveOutlineWidth * fw);
+                float2 tri = TriplanarWithMetric(IN);
+                float rawNoise = tri.x;
+                int dissolveMode = (int)round(_DissolveMode);
+                if (dissolveMode == MODE_HEIGHT)
+                {
+                    float yPos = IN.positionWS.y;
+                    float minHeight = _MinHeight + IN.objectHeight;
+                    float maxHeight = _MaxHeight + IN.objectHeight;
+                    float remap = InverseLerp(minHeight, maxHeight, yPos) - 0.5;
+                    float step = saturate(1.0 - smoothstep(0.0, _HeightDissolveSmooth, remap + _Dissolve));
+                    rawNoise *= step;
+                }
 
-                noise.y = lerp(-widthInNoise - 0.1, 1.001, _Dissolve);
-                noise.z = noise.w - noise.y;
+                float fw = max(tri.y * 0.35, 0.0001);
 
-                float distInPixels = (float)noise.z / fw;
-                noise.x = step(distInPixels, _DissolveOutlineWidth);
+                float widthInNoise = _DissolveOutlineWidth * fw;
+                float threshold = lerp(-widthInNoise - 0.1, 1.0001, _Dissolve);
+                float diff = rawNoise - threshold;
 
-                return noise;
+                float distInPixels = diff / fw;
+                float outlineMask = 1.0 - smoothstep(_DissolveOutlineWidth - 1.0, _DissolveOutlineWidth, distInPixels);
+
+                return half4(outlineMask, threshold, diff, rawNoise);
             }
 
-            half4 frag(Varyings IN) : SV_Target
+            void Clip(half val)
             {
+                clip(val - 0.0001);
+            }
+
+            half4 frag(Varyings IN, FRONT_FACE_TYPE facing : FRONT_FACE_SEMANTIC) : SV_Target
+            {
+                half4 noise = CalculateNoise(IN);
+                Clip(noise.z);
+
+                if (!facing)
+                {
+                    Clip(noise.z);
+                    return half4(_OutlineColor.xyz, 1.0);
+                }
+
                 Light mainLight = GetMainLight();
                 float3 normalWS = normalize(IN.normalWS);
                 half4 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv);
                 half shadingInterpolator = (dot(mainLight.direction, normalWS) + 1.0) / 2.0;
                 half4 shadedAlbedo = albedo * shadingInterpolator;
-
-                half4 noise = CalculateNoise(IN.uv);
-                clip(noise.z - 0.0001);
 
                 return lerp(shadedAlbedo, _OutlineColor, noise.x);
             }
