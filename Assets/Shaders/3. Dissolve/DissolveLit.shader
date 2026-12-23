@@ -3,6 +3,7 @@ Shader "Custom/DissolveLit"
     Properties
     {
         [MainTexture] _BaseMap("Base Map", 2D) = "white" {}
+        [HDR] _TintColor("Tint Color", Color) = (1, 1, 1, 1)
         [NoScaleOffset] _NoiseMap("Noise Map", 2D) = "white" {}
         _NoiseTiling("Noise Tiling", Float) = 1
         _Dissolve("Dissolve", Range(0.0, 1.0)) = 0
@@ -61,6 +62,7 @@ Shader "Custom/DissolveLit"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _OutlineColor;
+                half4 _TintColor;
                 float4 _BaseMap_ST;
                 float4 _NoiseMap_ST;
                 half _Dissolve;
@@ -147,6 +149,10 @@ Shader "Custom/DissolveLit"
 
             half4 frag(Varyings IN, FRONT_FACE_TYPE facing : FRONT_FACE_SEMANTIC) : SV_Target
             {
+                half4 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv) * _TintColor;
+
+                clip(albedo.a - 0.9);
+
                 half4 noise = CalculateNoise(IN);
                 Clip(noise.z);
 
@@ -158,7 +164,6 @@ Shader "Custom/DissolveLit"
 
                 Light mainLight = GetMainLight();
                 float3 normalWS = normalize(IN.normalWS);
-                half4 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv);
                 half shadingInterpolator = (dot(mainLight.direction, normalWS) + 1.0) / 2.0;
                 half4 shadedAlbedo = albedo * shadingInterpolator;
 

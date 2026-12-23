@@ -8,17 +8,20 @@ namespace ShadersShowreel.Tools
         [SerializeField] private AnimationCurve _curve;
 
         private int DISSOLVE_KEYWORD = Shader.PropertyToID("_Dissolve");
-        private Material mat = null;
+        private Material[] mats = null;
 
         private void Awake()
         {
-            mat = GetComponent<MeshRenderer>().materials[0];
+            mats = GetComponent<MeshRenderer>().materials;
         }
 
         private void Update()
         {
             float dissolve = _curve.Evaluate(Mathf.Repeat(Time.time * _timeSpeed, 1.0f));
-            mat.SetFloat(DISSOLVE_KEYWORD, dissolve);
+            for (int i = 0; i < mats.Length; i++)
+            {
+                mats[i].SetFloat(DISSOLVE_KEYWORD, dissolve);
+            }
         }
     }
 }
