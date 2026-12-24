@@ -111,7 +111,7 @@ Material:
     - _Cutoff: 0.5
     - _DetailAlbedoMapScale: 1
     - _DetailNormalMapScale: 1
-    - _Dissolve: 0.13
+    - _Dissolve: 0
     - _DissolveMode: 0
     - _DissolveOutlineWidth: 2
     - _DstBlend: 0
@@ -120,7 +120,7 @@ Material:
     - _GlossMapScale: 0
     - _Glossiness: 0
     - _GlossyReflections: 0
-    - _HeightDissolveSmooth: 0.708
+    - _HeightDissolveSmooth: 1
     - _MaxHeight: 1.5
     - _Metallic: 0
     - _MinHeight: -1
